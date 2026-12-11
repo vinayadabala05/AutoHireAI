@@ -6,7 +6,7 @@ everything is closed, even after a failure partway through a run.
 """
 
 from types import TracebackType
-from typing import Self
+from typing import Any, Self
 
 from loguru import logger
 from playwright.async_api import Browser, BrowserContext, Playwright, async_playwright
@@ -33,7 +33,9 @@ class PlaywrightManager:
         logger.info("Launched Chromium (headless={}).", self.config.headless)
         return self._browser
 
-    async def new_context(self, storage_state: str | None = None) -> BrowserContext:
+    async def new_context(
+        self, storage_state: str | dict[str, Any] | None = None
+    ) -> BrowserContext:
         """Create a fresh `BrowserContext`, optionally restoring a persisted `storage_state`."""
         browser = await self.start()
         context = await browser.new_context(

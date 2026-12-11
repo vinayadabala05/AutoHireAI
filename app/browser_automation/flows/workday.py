@@ -1,9 +1,10 @@
 """Workday (`*.myworkdayjobs.com`): every company ("tenant") has its own
 candidate account. The flow signs in with the account stored for the tenant,
 or creates one with your email and a generated password, kept locally in
-`data/sessions/workday/accounts.json` (plain text on your machine: protect
-that folder). Then it walks the pages - My Information, My Experience
-(resume upload), Application Questions, Voluntary Disclosures, Review -
+`data/sessions/workday/accounts.json`, encrypted so only your user account
+on this computer can read it (`app.core.secure_store`).
+Then it walks the pages - My Information, My Experience (resume upload),
+Application Questions, Voluntary Disclosures, Review -
 filling by `data-automation-id` and label matching.
 
 Voluntary disclosures (gender, ethnicity, veteran, disability) are legal
@@ -12,7 +13,6 @@ If the tenant requires email verification after sign-up, the job is
 recorded as `needs_reconnect`: verify the email, then `retry`.
 """
 
-import json
 import secrets
 import string
 from datetime import UTC, datetime
@@ -24,6 +24,7 @@ from app.browser_automation.exceptions import SessionExpiredError
 from app.browser_automation.flows.base import ApplyContext, FlowAdapter, FlowResult, FlowStatus
 from app.browser_automation.models import FormFieldType, PortalType
 from app.browser_automation.portal import register_portal
+from app.core import secure_store
 
 # --- Selectors: best-effort; fix here -------------------------------------------
 SELECTORS: dict[str, str] = {
@@ -94,16 +95,15 @@ class WorkdayAccounts:
         }
         data = self._load()
         data[tenant] = account
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        secure_store.write_json(self.path, data)
         return account
 
     def _load(self) -> dict[str, dict[str, str]]:
         if not self.path.exists():
             return {}
         try:
-            return json.loads(self.path.read_text(encoding="utf-8")) or {}
-        except (OSError, ValueError):
+            return secure_store.read_json(self.path, migrate=True) or {}
+        except (OSError, ValueError, secure_store.SecretStoreError):
             return {}
 
 
@@ -221,7 +221,8 @@ class WorkdayAdapter(FlowAdapter):
         ):
             return FlowResult(
                 FlowStatus.FAILED,
-                f"Workday sign-in for {tenant} failed; fix data/sessions/workday/accounts.json.",
+                f"Workday sign-in for {tenant} failed; sign in on the company site, "
+                "then run `connect workday --url <job URL>`.",
             )
         return None
 

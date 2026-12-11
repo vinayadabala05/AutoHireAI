@@ -128,6 +128,9 @@ docker compose up --build
 API: `http://localhost:8000`  
 Health check: `curl http://localhost:8000/health`
 
+## Security
+Your job-board passwords are never seen or stored. You log in yourself in a normal browser window. The saved logins are encrypted (Windows DPAPI), and only this computer can use the dashboard. See [docs/security.md](docs/security.md).
+
 ## Testing
 ```bash
 poetry run pytest

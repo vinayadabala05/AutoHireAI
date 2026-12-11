@@ -57,4 +57,4 @@ All under `/api/v1`. The existing `/api/v1/autopilot/*` endpoints (status, previ
 | GET, PATCH, PUT | `/profile` | the profile (fields, or full YAML) |
 | POST, DELETE | `/profile/resume` | upload your own resume (raw body, `X-Filename` header) |
 
-The API has no login. Keep it on `127.0.0.1`: anyone who can reach it can apply in your name.
+Only this computer can use the dashboard: other devices, other websites and DNS-rebinding tricks are refused, and saved board logins are encrypted. See [security.md](security.md), which also covers optional token access for Docker or another device.

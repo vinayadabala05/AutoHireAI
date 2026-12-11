@@ -111,10 +111,8 @@ class BoardBrowserPool:
             if manager is None:
                 manager = PlaywrightManager(self._config.model_copy(update={"headless": headless}))
                 self._managers[headless] = manager
-            state = self._sessions.storage_state_path(session_key) if session_key else None
-            self._contexts[key] = await manager.new_context(
-                storage_state=str(state) if state and state.exists() else None
-            )
+            state = self._sessions.load_state(session_key) if session_key else None
+            self._contexts[key] = await manager.new_context(storage_state=state)
         return await self._contexts[key].new_page()
 
     async def save_session(self, session_key: str, page: Page) -> None:

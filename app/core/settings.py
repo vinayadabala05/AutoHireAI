@@ -37,8 +37,16 @@ class Settings(BaseSettings):
 
     # --- API ---
     API_V1_PREFIX: str = "/api/v1"
-    HOST: str = "0.0.0.0"
+    HOST: str = "127.0.0.1"
     PORT: int = 8000
+
+    # --- Dashboard access (see app/core/local_guard.py) ---
+    DASHBOARD_TOKEN: str = ""
+    """Optional. When set, every request needs it; required for remote access."""
+    DASHBOARD_ALLOW_REMOTE: bool = False
+    """Accept connections from other computers (only together with DASHBOARD_TOKEN)."""
+    DASHBOARD_ALLOWED_HOSTS: str = ""
+    """Extra Host names to accept, comma separated (e.g. a Docker or LAN name)."""
 
     # --- Security ---
     SECRET_KEY: str = Field(

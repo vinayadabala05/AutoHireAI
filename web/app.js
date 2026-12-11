@@ -3,6 +3,8 @@ const API = '/api/v1';
 const $ = s => document.querySelector(s);
 const main = $('#main');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Links from job postings: only http(s), so a posting cannot smuggle in a javascript: link.
+const safeUrl = v => { try { const u = new URL(String(v ?? ''), location.href); return /^https?:$/.test(u.protocol) ? esc(u.href) : '#'; } catch { return '#'; } };
 const BOARDS = {linkedin:'LinkedIn',naukri:'Naukri',foundit:'Foundit',unstop:'Unstop',indeed:'Indeed',glassdoor:'Glassdoor',ziprecruiter:'ZipRecruiter',adzuna:'Adzuna',workday:'Workday',smartrecruiters:'SmartRecruiters',greenhouse:'Greenhouse',lever:'Lever',ashby:'Ashby',workable:'Workable',company_site:'Company site',other:'Other'};
 const STATUS = {
   new:['New','p-co'], prepared:['Resume ready','p-co'], submitted:['Submitted','p-ok'], applied:['Submitted','p-ok'],
@@ -99,7 +101,7 @@ async function viewJob(id) {
   const brk = a && a.breakdown ? Object.entries(a.breakdown).map(([k, v]) => { const val = typeof v === 'object' ? (v.score ?? 0) : v; return `<div><span>${esc(k.replace(/_/g, ' '))}</span><div class="tr"><div class="fl" style="width:${Math.max(0, Math.min(100, val))}%"></div></div><b>${Math.round(val)}</b></div>`; }).join('') : '';
   const kws = (arr, cls) => (arr || []).map(k => `<span class="pill ${cls}">${esc(k)}</span>`).join('') || '<span class="pill">None</span>';
   main.innerHTML = `<div class="head"><div><p><a href="#jobs">Back to jobs</a></p><h1>${esc(j.title)}</h1><p>${esc(j.company)}${j.location ? ' · ' + esc(j.location) : ''} · ${esc(boardName(j.board))} ${pill(j.status)}</p></div>
-    <div class="row"><a class="btn" href="${esc(j.apply_url || j.url)}" target="_blank" rel="noopener">Open posting</a><button class="btn" id="tailor">${a ? 'Re-tailor resume' : 'Tailor resume'}</button>${['submitted','applied'].includes(j.status) ? '' : '<button class="btn pri" id="apply">Apply now</button>'}</div></div>
+    <div class="row"><a class="btn" href="${safeUrl(j.apply_url || j.url)}" target="_blank" rel="noopener">Open posting</a><button class="btn" id="tailor">${a ? 'Re-tailor resume' : 'Tailor resume'}</button>${['submitted','applied'].includes(j.status) ? '' : '<button class="btn pri" id="apply">Apply now</button>'}</div></div>
     <div class="grid2"><div>
       <div class="card"><h2>Tailored resume</h2>${j.resume_url ? `<iframe class="resume" title="Tailored resume" src="${esc(j.resume_url)}"></iframe><p class="row" style="margin-top:10px"><a href="${esc(j.resume_url)}" target="_blank" rel="noopener">Open in a new tab</a>${j.resume_pdf_url ? `<a href="${esc(j.resume_pdf_url)}" target="_blank" rel="noopener">PDF</a>` : ''}</p>` : '<div class="empty"><h3>No resume for this job yet</h3><p>Press Tailor resume to write one against this job description.</p></div>'}</div>
     </div><div>
@@ -221,7 +223,7 @@ function renderSources(rows) {
   if (!rows.length) { $('#srcres').innerHTML = '<div class="card" style="margin-top:16px">No sources saved yet. Add a search or a company, press Save setup, then check again.</div>'; return; }
   const report = rows.map(r => `${r.label}: ${(K[r.kind] || [r.kind])[0]} (${r.jobs} jobs, ${r.seconds}s) ${r.message}`).join('\n');
   $('#srcres').innerHTML = `<div class="card" style="margin-top:16px"><div class="row" style="justify-content:space-between"><h2>Source check</h2><button class="btn" type="button" id="copyrep">Copy report</button></div>
-    ${rows.map(r => { const [t, c] = K[r.kind] || [r.kind, '']; return `<div class="q"><div class="row" style="justify-content:space-between"><b>${esc(r.label)}</b><span class="pill ${c}">${esc(t)}</span></div><small>${esc(r.message)} · ${esc(r.seconds)}s</small>${(r.sample || []).length ? `<ul style="margin:4px 0 0">${r.sample.map(j => `<li><a href="${esc(j.url)}" target="_blank" rel="noopener">${esc(j.title)}</a> · ${esc(j.company)}${j.location ? ' · ' + esc(j.location) : ''}${j.has_description ? '' : ' <span class="pill">no description</span>'}</li>`).join('')}</ul>` : ''}</div>`; }).join('')}
+    ${rows.map(r => { const [t, c] = K[r.kind] || [r.kind, '']; return `<div class="q"><div class="row" style="justify-content:space-between"><b>${esc(r.label)}</b><span class="pill ${c}">${esc(t)}</span></div><small>${esc(r.message)} · ${esc(r.seconds)}s</small>${(r.sample || []).length ? `<ul style="margin:4px 0 0">${r.sample.map(j => `<li><a href="${safeUrl(j.url)}" target="_blank" rel="noopener">${esc(j.title)}</a> · ${esc(j.company)}${j.location ? ' · ' + esc(j.location) : ''}${j.has_description ? '' : ' <span class="pill">no description</span>'}</li>`).join('')}</ul>` : ''}</div>`; }).join('')}
     <p style="color:var(--mute);font-size:13px">If a source fails, press Copy report and send it to whoever maintains your setup.</p></div>`;
   $('#copyrep').onclick = async () => { try { await navigator.clipboard.writeText(report); toast('Report copied'); } catch { toast('Copy failed; select the text instead'); } };
 }

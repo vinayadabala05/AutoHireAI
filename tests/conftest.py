@@ -26,7 +26,7 @@ from app.main import app
 async def client() -> AsyncClient:
     """An async HTTP client bound directly to the ASGI app (no live server)."""
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+    async with AsyncClient(transport=transport, base_url="http://127.0.0.1") as ac:
         yield ac
 
 

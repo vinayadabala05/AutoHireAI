@@ -4,7 +4,9 @@
 persistent profile under `data/sessions/linkedin/profile/`, on the board's
 login page. You log in yourself (2FA, captcha and all). As soon as the
 page shows you as logged in, the session's cookies are saved to
-`data/sessions/linkedin/storage_state.json` and the window closes.
+`data/sessions/linkedin/storage_state.json` (encrypted, see
+`app.core.secure_store`), the window closes and the temporary browser
+profile is deleted, so no second copy of the login stays on disk.
 
 At apply time the dispatcher opens a context from that `storage_state`.
 If the board shows you as logged out, the session is marked invalid and
@@ -35,6 +37,7 @@ from playwright.async_api import BrowserContext, Page, async_playwright
 from pydantic import BaseModel
 
 from app.browser_automation.boards import Board
+from app.core import secure_store
 
 
 @dataclass(frozen=True)
@@ -162,9 +165,21 @@ async def _playwright_state_context(storage_state: Path) -> AsyncIterator[Browse
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(headless=True)
         try:
-            yield await browser.new_context(storage_state=str(storage_state))
+            yield await browser.new_context(storage_state=load_storage_state(storage_state))
         finally:
             await browser.close()
+
+
+def load_storage_state(path: Path) -> dict[str, Any] | None:
+    """Decrypt a saved session for Playwright. None when missing or unreadable."""
+    if not path.exists():
+        return None
+    try:
+        state = secure_store.read_json(path, migrate=True)
+    except (OSError, ValueError, secure_store.SecretStoreError) as exc:
+        logger.warning("Saved session {} cannot be read: {}", path.parent.name, exc)
+        return None
+    return state if isinstance(state, dict) else None
 
 
 async def looks_logged_in(page: Page, spec: BoardSpec) -> bool:
@@ -236,6 +251,22 @@ class BoardSessionManager:
         profile_dir = self.board_dir(key) / "profile"
         profile_dir.mkdir(parents=True, exist_ok=True)
         try:
+            return await self._connect_in(profile_dir, key, status_key, spec, url, timeout_seconds)
+        finally:
+            # The browser profile holds its own copy of the cookies; the encrypted
+            # storage_state is all we need, so remove the profile once the window closes.
+            shutil.rmtree(profile_dir, ignore_errors=True)
+
+    async def _connect_in(
+        self,
+        profile_dir: Path,
+        key: str,
+        status_key: str,
+        spec: BoardSpec,
+        url: str | None,
+        timeout_seconds: float,
+    ) -> ConnectStatus:
+        try:
             async with self._launcher(profile_dir, False) as context:
                 page = context.pages[0] if context.pages else await context.new_page()
                 await page.goto(url or spec.login_url, wait_until="domcontentloaded")
@@ -297,6 +328,10 @@ class BoardSessionManager:
         return True
 
     # --- validity ----------------------------------------------------------
+    def load_state(self, key: str) -> dict[str, Any] | None:
+        """The decrypted storage_state for Playwright, or None."""
+        return load_storage_state(self.storage_state_path(key))
+
     def has_session(self, key: str) -> bool:
         if not self.storage_state_path(key).exists():
             return False
@@ -389,7 +424,8 @@ class BoardSessionManager:
     async def _save(self, key: str, context: BrowserContext) -> None:
         path = self.storage_state_path(key)
         path.parent.mkdir(parents=True, exist_ok=True)
-        await context.storage_state(path=str(path))
+        state = await context.storage_state()
+        secure_store.write_json(path, state)
         meta = self._meta(key)
         meta.setdefault("connected_at", datetime.now(UTC).isoformat())
         meta.update(valid=True, saved_at=datetime.now(UTC).isoformat())
@@ -429,6 +465,6 @@ class BoardSessionManager:
 
 def _cookies(path: Path) -> list[dict[str, Any]]:
     try:
-        return list(json.loads(path.read_text(encoding="utf-8")).get("cookies", []))
-    except (OSError, ValueError, AttributeError):
+        return list(secure_store.read_json(path, migrate=True).get("cookies", []))
+    except (OSError, ValueError, AttributeError, secure_store.SecretStoreError):
         return []

@@ -101,10 +101,13 @@ class FlowFakeContext:
     def __init__(self) -> None:
         self.storage_calls: list[str] = []
 
-    async def storage_state(self, path: str) -> None:
-        self.storage_calls.append(path)
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-        Path(path).write_text('{"cookies": []}', encoding="utf-8")
+    async def storage_state(self, path: str | None = None) -> dict:
+        state: dict = {"cookies": [], "origins": []}
+        self.storage_calls.append(path or "<memory>")
+        if path:
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+            Path(path).write_text('{"cookies": []}', encoding="utf-8")
+        return state
 
 
 class FlowFakePage:
