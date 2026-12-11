@@ -8,14 +8,15 @@ limit and one page, and returns a row per source for the dashboard.
 """
 
 import asyncio
+import re
 import time
 from typing import Any
 
 import httpx
 from loguru import logger
 
-from app.autopilot.config import AutopilotConfig
-from app.job_discovery.models import JobSearchQuery
+from app.autopilot.config import AutopilotConfig, CompanyBoard
+from app.job_discovery.models import JobProviderName, JobSearchQuery
 from app.job_discovery.providers.base import BaseJobProvider
 from app.job_discovery.providers.search_base import BlockedError, ResilientJobProvider
 
@@ -40,14 +41,80 @@ def _classify(exc: BaseException) -> tuple[str, str]:
         return "blocked", f"The site blocked the request or showed a captcha/login page. {exc}"
     if "api_key" in lowered or "app_id" in lowered or "not configured" in lowered:
         return "missing_key", str(exc)
-    if isinstance(exc, httpx.HTTPStatusError):
-        code = exc.response.status_code
-        if code == 404:
-            return "not_found", f"Not found (404). Check the board token or URL. {exc}"
+    code = _status_code(exc)
+    if code == 429 or "429" in lowered:
+        return "rate_limited", (
+            "The site is limiting requests from your connection right now (HTTP 429). "
+            "Wait 15 to 30 minutes and check again; normal runs pause between requests."
+        )
+    if code in (401, 403, 406):
+        return "blocked", (
+            f"The site refused automated requests (HTTP {code}). This board protects its "
+            "search from tools; its jobs may still arrive through JSearch or another board."
+        )
+    if code == 404:
+        return "not_found", (
+            "Not found (404). The board name or link is wrong: open the company's job list "
+            "in your browser and copy the link from the address bar."
+        )
+    if code == 422:
+        return "http_error", (
+            "The site rejected the search (HTTP 422). Copy the career-site link again from "
+            "the company's job list page."
+        )
+    if code:
         return "http_error", f"HTTP {code}. {exc}"
     if isinstance(exc, (httpx.ConnectError, httpx.TimeoutException)):
         return "network", f"Could not reach the site: {text}"
     return "error", text
+
+
+def _status_code(exc: BaseException) -> int | None:
+    if isinstance(exc, httpx.HTTPStatusError):
+        return exc.response.status_code
+    match = re.search(r"\b(?:HTTP|returned HTTP|status)\s*(\d{3})\b", str(exc))
+    if match:
+        return int(match.group(1))
+    match = re.search(r"'(\d{3}) [A-Z][a-z]", str(exc))
+    return int(match.group(1)) if match else None
+
+
+def _missing_key(provider: BaseJobProvider) -> str | None:
+    """Keyword sources that silently return nothing without an API key."""
+    from app.job_discovery.providers.search_base import job_board_settings
+
+    name = provider.provider_name
+    settings = job_board_settings()
+    if name is JobProviderName.JSEARCH and not (
+        getattr(provider, "_api_key", None) or settings.jsearch_api_key
+    ):
+        return (
+            "No JSEARCH_API_KEY in .env. JSearch brings Indeed, Glassdoor and Google Jobs "
+            "results: get a free key at rapidapi.com (search 'JSearch'), add "
+            "JSEARCH_API_KEY=<key> to .env and restart."
+        )
+    if name is JobProviderName.ADZUNA and not (
+        (getattr(provider, "_app_id", None) or settings.adzuna_app_id)
+        and (getattr(provider, "_app_key", None) or settings.adzuna_app_key)
+    ):
+        return (
+            "No ADZUNA_APP_ID / ADZUNA_APP_KEY in .env. Get free keys at "
+            "developer.adzuna.com, add them to .env and restart."
+        )
+    return None
+
+
+def _problem_row(board: CompanyBoard, problem: str) -> dict[str, Any]:
+    return {
+        "source": board.provider.value,
+        "label": f"{board.provider.value}: {board.company_name or board.locator}",
+        "ok": False,
+        "jobs": 0,
+        "sample": [],
+        "kind": "wrong_setup",
+        "message": problem,
+        "seconds": 0.0,
+    }
 
 
 async def _check_one(provider: BaseJobProvider, query: JobSearchQuery) -> dict[str, Any]:
@@ -62,6 +129,10 @@ async def _check_one(provider: BaseJobProvider, query: JobSearchQuery) -> dict[s
         "seconds": 0.0,
     }
     started = time.monotonic()
+    missing = _missing_key(provider)
+    if missing:
+        row["kind"], row["message"] = "missing_key", missing
+        return row
     try:
         if isinstance(provider, ResilientJobProvider):
             provider.max_pages = 1
@@ -104,12 +175,19 @@ async def check_sources(
     config: AutopilotConfig, providers: list[BaseJobProvider] | None = None
 ) -> list[dict[str, Any]]:
     """One row per configured company board and keyword search."""
+    problems: list[dict[str, Any]] = []
     if providers is None:
         from app.autopilot.service import _build_providers
 
-        providers = _build_providers(config)
+        problems = [
+            _problem_row(board, problem)
+            for board in config.companies
+            if (problem := board.setup_problem())
+        ]
+        providers = _build_providers(config)  # skips the entries above
     if not providers:
-        return []
+        return problems
     query = config.query.model_copy(update={"limit": _SAMPLE_LIMIT})
     # Different boards run in parallel; each board is still one request at a time.
-    return list(await asyncio.gather(*(_check_one(p, query) for p in providers)))
+    checked = await asyncio.gather(*(_check_one(p, query) for p in providers))
+    return problems + list(checked)

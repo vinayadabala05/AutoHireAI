@@ -218,9 +218,20 @@ async def put_settings(body: dict[str, Any]) -> dict[str, bool]:
     if isinstance(body.get("ats"), dict):
         raw["ats"] = {**(raw.get("ats") or {}), **body["ats"]}
     try:
-        AutopilotConfig.model_validate(raw)
+        config = AutopilotConfig.model_validate(raw)
     except ValidationError as exc:
         raise HTTPException(status_code=422, detail=_validation_detail(exc)) from exc
+    problems = [
+        f"{board.company_name or board.locator}: {problem}"
+        for board in config.companies
+        if (problem := board.setup_problem())
+    ]
+    if problems:
+        raise HTTPException(status_code=422, detail=" | ".join(problems))
+    # store pasted platform links as tokens (boards.greenhouse.io/stripe -> stripe)
+    for entry, board in zip(raw.get("companies") or [], config.companies, strict=False):
+        if isinstance(entry, dict) and entry.get("board_token"):
+            entry["board_token"] = board.board_token
     _write_yaml(config_path(), raw)
     await reload_service()
     return {"saved": True}

@@ -58,6 +58,20 @@ class CompanyBoard(BaseModel):
     """Provider-specific options, e.g. `{fetch_details: false}` for Workday."""
 
     @model_validator(mode="after")
+    def _normalise_link(self) -> "CompanyBoard":
+        """A pasted platform link (`boards.greenhouse.io/stripe`) becomes its token."""
+        from app.job_discovery.board_links import normalise_token
+
+        self.board_token = normalise_token(self.provider, self.board_token.strip())
+        return self
+
+    def setup_problem(self) -> str | None:
+        """Why this entry cannot work (wrong platform, homepage only...), or None."""
+        from app.job_discovery.board_links import setup_problem
+
+        return setup_problem(self.provider, self.board_token, self.url)
+
+    @model_validator(mode="after")
     def _check_board(self) -> "CompanyBoard":
         from app.job_discovery.providers import SEARCH_PROVIDERS
 

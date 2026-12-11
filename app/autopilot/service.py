@@ -473,6 +473,10 @@ def _build_providers(config: AutopilotConfig) -> list[BaseJobProvider]:
     """Company boards first, then keyword searches; a bad entry is logged and skipped."""
     providers: list[BaseJobProvider] = []
     for board in config.companies:
+        problem = board.setup_problem()
+        if problem:
+            logger.warning("Skipping company board {}: {}", board.locator, problem)
+            continue
         try:
             provider_cls = get_provider_class(board.provider)
             kwargs: dict[str, Any] = {"company_name": board.company_name}
