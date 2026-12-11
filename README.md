@@ -138,7 +138,10 @@ poetry run pytest
 - [x] Job discovery, monitoring, scoring and apply/skip decisions
 - [x] Tailored resume and cover letter generation
 - [x] Browser automation and end-to-end autopilot (CLI + API)
+- [x] Job boards: LinkedIn, Naukri, Foundit, Unstop, Indeed and Glassdoor (via JSearch), Adzuna, Workday, SmartRecruiters
+- [x] ATS scoring and tailoring (target 90+, no invented facts)
+- [x] Screening questions: profile and remembered answers first, AI only for low-risk free text
+- [x] Web dashboard (jobs, ATS check, live activity, questions, connections, profile import, source check)
+- [ ] Board flows checked against the live sites (tests use recorded pages only)
 - [ ] Hardened, per-company portal selectors (current ones are best-effort)
-- [ ] LLM answers for custom screening questions
-- [ ] Analytics dashboard
 - [ ] Authentication/authorization for multi-user API use
