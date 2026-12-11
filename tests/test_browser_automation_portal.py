@@ -15,13 +15,8 @@ from app.browser_automation.portal import (
 from tests.browser_automation_fixtures import FakePage
 
 
-def test_available_portals_includes_all_four_built_ins() -> None:
-    assert set(available_portals()) == {
-        PortalType.LINKEDIN,
-        PortalType.GREENHOUSE,
-        PortalType.LEVER,
-        PortalType.ASHBY,
-    }
+def test_available_portals_includes_every_built_in() -> None:
+    assert set(available_portals()) == set(PortalType)
 
 
 def test_get_portal_adapter_returns_correct_type() -> None:
@@ -52,34 +47,34 @@ def test_get_portal_adapter_raises_for_unregistered_portal() -> None:
         (
             LinkedInEasyApplyAdapter,
             PortalType.LINKEDIN,
-            "button.jobs-apply-button",
-            "img.global-nav__me-photo",
-            "button[aria-label='Submit application']",
-            "h3:has-text('Your application was sent')",
+            LinkedInEasyApplyAdapter._APPLY_BUTTON_SELECTOR,
+            LinkedInEasyApplyAdapter._LOGGED_IN_SELECTOR,
+            LinkedInEasyApplyAdapter._SUBMIT_SELECTOR,
+            LinkedInEasyApplyAdapter._SUCCESS_SELECTOR,
         ),
         (
             GreenhouseAdapter,
             PortalType.GREENHOUSE,
             "a:has-text('Apply for this job')",
             "a:has-text('Sign out')",
-            "button#submit_app, input#submit_app",
-            "text=Thank you for your interest",
+            GreenhouseAdapter._SUBMIT_SELECTOR,
+            GreenhouseAdapter._SUCCESS_SELECTOR,
         ),
         (
             LeverAdapter,
             PortalType.LEVER,
             "a.postings-btn",
             "a:has-text('Log out')",
-            "button.template-btn-submit",
-            "text=Thank you for applying",
+            LeverAdapter._SUBMIT_SELECTOR,
+            LeverAdapter._SUCCESS_SELECTOR,
         ),
         (
             AshbyAdapter,
             PortalType.ASHBY,
             "button:has-text('Apply for this Job')",
             "button:has-text('Sign out')",
-            "button:has-text('Submit Application')",
-            "text=Your application has been submitted",
+            AshbyAdapter._SUBMIT_SELECTOR,
+            AshbyAdapter._SUCCESS_SELECTOR,
         ),
     ],
 )
@@ -117,8 +112,8 @@ async def test_adapter_full_lifecycle(
 def test_field_selectors_returns_a_copy_not_the_internal_dict() -> None:
     adapter = GreenhouseAdapter()
     selectors = adapter.field_selectors
-    selectors[FormFieldType.FULL_NAME] = "tampered"
-    assert adapter.field_selectors[FormFieldType.FULL_NAME] != "tampered"
+    selectors[FormFieldType.EMAIL] = "tampered"
+    assert adapter.field_selectors[FormFieldType.EMAIL] != "tampered"
 
 
 async def test_linkedin_submit_clicks_next_step_when_present() -> None:

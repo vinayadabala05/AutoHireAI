@@ -8,6 +8,7 @@ from app.application_state.models import ApplicationState, ApplicationStatus
 from app.application_state.recovery import RecoveryService
 from app.application_state.state_store import ApplicationStateStore
 from app.application_state.status_tracker import StatusTracker
+from app.browser_automation.portal import GreenhouseAdapter as _Greenhouse
 from tests.application_state_fixtures import (
     blueprint,
     build_monitoring_service,
@@ -16,6 +17,8 @@ from tests.application_state_fixtures import (
 )
 from tests.job_discovery_fixtures import sample_job
 from tests.resume_fixtures import profile_with_no_skills, sample_career_profile
+
+GREENHOUSE_SUCCESS = _Greenhouse._SUCCESS_SELECTOR
 
 
 def _build(tmp_path: Path):
@@ -97,7 +100,7 @@ async def test_run_one_marks_failed_with_submission_status_when_submission_fails
     store, tracker = _build(tmp_path)
     _seed(store, job, "job-1", ApplicationStatus.PENDING)
     page = ready_page()
-    del page.selector_counts["text=Thank you for your interest"]
+    del page.selector_counts[GREENHOUSE_SUCCESS]
     monitoring = build_monitoring_service(tmp_path, [job], planning_service(), page=page)
     recovery = RecoveryService(store, tracker, monitoring)
 

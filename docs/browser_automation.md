@@ -29,7 +29,27 @@ app/browser_automation/
 ├── form_filler.py                            # Populates known fields from CareerProfile
 ├── uploader.py                                 # Resume/cover-letter file upload + verification
 ├── executor.py                                   # ApplicationExecutor: the full per-job flow
-└── service.py                                      # BrowserAutomationService: the public facade
+├── service.py                                      # BrowserAutomationService: the public facade
+│
+│   # Job boards / multi-step flows (auto-apply engine)
+├── boards.py            # BoardApplySettings (AutopilotConfig.boards): per-board mode, caps, delays
+├── routing.py           # route_job(): DiscoveredJob -> (PortalType, URL, board)
+├── board_sessions.py    # connect / disconnect / list / validate logged-in board sessions
+├── safety.py            # BoardSafetyGuard: one-at-a-time, pauses, daily caps, back-off; detect_block()
+├── field_matching.py    # label/name/placeholder/aria-label -> FormFieldType; profile values
+├── answers.py           # ScreeningAnswerer (profile -> form_answers -> memory -> AI), AnswerMemory
+├── smart_filler.py      # SmartFormFiller: scan the live form, answer, fill, upload
+├── pending.py           # PendingStore: needs_answers / needs_reconnect / blocked / deferred jobs
+├── activity.py          # ActivityLog: activity.jsonl + in-process async event bus
+├── auto_apply.py        # AutoApplyEngine: one job through a flow with every safety rule
+└── flows/               # FlowAdapter subclasses, SELECTORS dict at the top of each file
+    ├── base.py          #   ApplyContext, FlowResult/FlowStatus, FlowAdapter helpers
+    ├── linkedin.py      #   LinkedIn Easy Apply (external jobs handed over)
+    ├── naukri.py        #   Naukri apply + chatbot questionnaire
+    ├── indeed.py        #   Indeed Apply
+    ├── foundit.py       #   Foundit apply + questionnaire
+    ├── workday.py       #   Workday: per-tenant account, all pages
+    └── generic.py       #   any company site by label matching; ClassicFlowAdapter (GH/Lever/Ashby)
 ```
 
 ### Dependency direction
@@ -50,16 +70,24 @@ selectors and portal-specific checks (`is_logged_in`, `find_apply_button`,
 `submit`, `detect_success`). Everything downstream operates purely on
 `PortalAdapterProtocol`, never a concrete adapter class.
 
-## 3. Supported portals (v1)
+## 3. Supported portals
 
 | Portal | Apply flow | Notes |
 |---|---|---|
-| **LinkedIn Easy Apply** | Multi-step in-page modal | Name/email/resume pre-filled from the member's profile by LinkedIn itself; no separate cover-letter upload control |
-| **Greenhouse** | Form embedded directly on the job page | Resume + cover letter upload fields both present |
-| **Lever** | Separate `/apply` page | Resume + cover letter upload fields both present |
-| **Ashby** | In-page JS application form | Resume + cover letter upload fields both present |
+| **Greenhouse** | Form embedded directly on the job page | `portal.py`, single-form contract |
+| **Lever** | Separate `/apply` page | `portal.py` |
+| **Ashby** | In-page JS application form | `portal.py` |
+| **LinkedIn Easy Apply** | Multi-step modal | `flows/linkedin.py`; needs `connect linkedin` |
+| **Naukri** | Apply button + chatbot | `flows/naukri.py`; needs `connect naukri` |
+| **Indeed** | Indeed Apply steps | `flows/indeed.py`; needs `connect indeed` |
+| **Foundit** | Apply button + questionnaire | `flows/foundit.py`; needs `connect foundit` |
+| **Workday** | Account per tenant, several pages | `flows/workday.py` |
+| **Generic** | Any company site, label matching | `flows/generic.py` |
 
-Adding a fifth portal requires exactly one new class:
+The multi-step ones are `FlowAdapter`s (§12); they register in the same
+registry and still satisfy `PortalAdapterProtocol`.
+
+Adding a single-form portal requires exactly one new class:
 
 ```python
 # app/browser_automation/portal.py (or a new module importing register_portal)
@@ -249,3 +277,115 @@ network — here, a real Chromium process.
 - `test_browser_automation_uploader.py` — successful upload, missing selector, unverified upload
 - `test_browser_automation_executor.py` — full success, partial, every failure mode, retries, screenshot capture (including screenshot-capture-itself-failing), application-id extraction
 - `test_browser_automation_service.py` — login (success/failure), session validation, form filling, document upload, full submit-with-context-enrichment
+
+
+## 12. Job boards and multi-step flows (auto-apply engine)
+
+> LinkedIn, Naukri, Indeed, Foundit and Glassdoor prohibit automation in
+> their terms; accounts can be restricted. Board defaults are `review` mode,
+> daily caps and slow random pauses. Captchas are never solved.
+> **None of the board/Workday/generic selectors have been verified against
+> the live sites** (this code was written without network access to them);
+> every adapter keeps its selectors in one `SELECTORS` dict to make fixing easy.
+
+### Flow adapters
+
+`FlowAdapter` (`flows/base.py`) adds `async run(ctx: ApplyContext) -> FlowResult`
+to `PortalAdapter`. A flow drives the whole application and never decides
+policy itself; it uses the context:
+
+| `ApplyContext` | |
+|---|---|
+| `ctx.submit` | click the final Submit (True) or stop for review (False) |
+| `ctx.pause()` | randomized human-like delay (`BoardSafetyGuard.pause`) |
+| `ctx.check_blocked()` | raises `BoardBlockedError` on captcha / rate-limit pages |
+| `ctx.require_login(adapter)` | raises `SessionExpiredError` when logged out |
+| `ctx.fill_form(scope)` | `SmartFormFiller` with the answer chain; collects unanswered required questions |
+| `ctx.upload(selector, kind)` | resume / cover letter (once per application) |
+| `ctx.emit(step, message)` | live activity event |
+
+`FlowStatus`: `submitted` (confirmation seen), `ready_for_review`,
+`needs_answers`, `needs_reconnect`, `blocked`, `handover` (continue at an
+external URL), `unconfirmed`, `already_applied`, `failed`.
+
+### Engine
+
+`AutoApplyEngine.apply(ApplyRequest) -> ApplyOutcome` (`auto_apply.py`):
+
+1. per-board slot (one application at a time per board);
+2. `BoardSafetyGuard.check()`: back-off -> `blocked`, daily cap -> `deferred`;
+3. a board that needs login without a saved session -> `needs_reconnect`
+   (no browser opened);
+4. page from `BoardBrowserPool` (one context per board session, restored from
+   `data/sessions/<board>/storage_state.json`; headed when reviewing);
+5. `adapter.run(ctx)`; a `handover` result is routed by URL host
+   (`routing.route_url`) to Workday / Greenhouse / Lever / Ashby
+   (`ClassicFlowAdapter`) / generic, up to two hops; the mode is recomputed
+   for the new site;
+6. review mode: poll `adapter.detect_success()` until `review_timeout_seconds`
+   -> `submitted` or `filled`;
+7. `BoardBlockedError` -> `blocked` + board back-off; `SessionExpiredError`
+   -> session marked invalid + `needs_reconnect`;
+8. screenshot, daily-usage count (`submitted`/`filled`/`unconfirmed`),
+   session cookies refreshed, pending entry written/removed, final event.
+
+### Answer chain
+
+`ScreeningAnswerer`: profile -> `FormFillOptions` (incl. `custom_answers`)
+-> `AnswerMemory` (`answers.json`, normalised question keys, option-aware)
+-> `AIAnswerProvider` (free-text only, not legal/choice/known fields, above
+`ai_min_confidence`, profile facts only) -> unanswered. Every
+`ScreeningAnswer` carries `source`: `profile | form_answers | remembered | ai`.
+
+### Web API surface (`BrowserAutomationService`)
+
+Build one from config anywhere (all state is on disk, plus per-process
+connect status and activity bus keyed by path):
+
+```python
+browser = BrowserAutomationService.for_boards(config.boards, config.data_dir)
+# or the dispatcher's own instance: dispatcher.browser_service
+```
+
+| Method | Returns |
+|---|---|
+| `start_connect(board, *, url=None, timeout_seconds=None)` | `ConnectStatus` (background task; visible browser on the server machine) |
+| `connect_status(board, *, url=None)` | `ConnectStatus` (`idle / waiting_for_login / connected / timed_out / cancelled / failed`) |
+| `await connect_board(board, *, url=None, timeout_seconds=None)` | `ConnectStatus` (awaits completion; CLI) |
+| `disconnect_board(board, *, url=None)` | `bool` |
+| `await list_sessions(check_online=False)` | `list[BoardSessionInfo]` |
+| `board_usage()` | per board: `used_today`, `daily_cap`, `remaining_today`, `blocked_until`, `mode` |
+| `pending_jobs()` / `pending_questions()` | `list[PendingJob]` |
+| `submit_answers(job_id, {question: answer})` | `PendingJob \| None` (answers go to memory) |
+| `remember_answer(question, answer, options=None)` / `forget_answer(question)` / `remembered_answers()` | |
+| `subscribe_activity(maxsize=1000)` | `ActivitySubscription` (async iterator; `async with` to unsubscribe) |
+| `recent_activity(limit=100, job_id=None)` | `list[ActivityEvent]` |
+| `await apply_with_flow(ApplyRequest)` | `ApplyOutcome` |
+
+Applying with document generation goes through `AutopilotDispatcher`:
+`await apply_job(job, profile, *, force=False)`,
+`await apply_jobs(jobs, profile)`,
+`await retry_pending(profile, *, job_ids=None, force=False)`.
+
+Streaming example (FastAPI SSE):
+
+```python
+@router.get("/activity/stream")
+async def stream() -> StreamingResponse:
+    async def events():
+        async with browser.subscribe_activity() as sub:
+            async for event in sub:
+                yield f"data: {event.model_dump_json()}\n\n"
+    return StreamingResponse(events(), media_type="text/event-stream")
+```
+
+### Tests
+
+`tests/test_auto_apply_units.py` (routing, label matching, answer priority
+and memory, option matching, caps/back-off/pauses, block detection,
+sessions incl. connect with a fake persistent context) and
+`tests/test_auto_apply_engine.py` (generic submit/unconfirmed, needs_answers
+-> submit_answers -> retry, missing/expired sessions, blocked back-off,
+daily cap, LinkedIn review default / submit override / handover, Naukri
+chatbot and review, ledger mapping), all on `tests/auto_apply_fixtures.py`
+fake pages. No browser is launched and no job site is contacted.

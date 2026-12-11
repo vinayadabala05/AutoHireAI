@@ -14,10 +14,13 @@ from app.browser_automation.models import (
 )
 from app.browser_automation.playwright_manager import PlaywrightManager
 from app.browser_automation.portal import GreenhouseAdapter
+from app.browser_automation.portal import GreenhouseAdapter as _Greenhouse
 from app.browser_automation.service import BrowserAutomationService
 from app.browser_automation.session import SessionStore
 from tests.browser_automation_fixtures import FakePage, fake_async_playwright_factory
 from tests.resume_fixtures import sample_career_profile
+
+GREENHOUSE_SUCCESS = _Greenhouse._SUCCESS_SELECTOR
 
 
 @pytest.fixture(autouse=True)
@@ -109,7 +112,7 @@ async def test_fill_application_delegates_to_form_filler() -> None:
         page.selector_counts[selector] = 1
 
     result = await service.fill_application(PortalType.GREENHOUSE, page, sample_career_profile())
-    assert FormFieldType.FULL_NAME in result.filled_fields
+    assert FormFieldType.FIRST_NAME in result.filled_fields
 
 
 async def test_upload_documents_uploads_resume_and_cover_letter() -> None:
@@ -139,7 +142,7 @@ async def test_submit_application_runs_full_flow_and_enriches_metadata() -> None
     adapter = GreenhouseAdapter()
     page = FakePage()
     page.selector_counts[adapter._APPLY_BUTTON_SELECTOR] = 1  # noqa: SLF001
-    page.selector_counts["text=Thank you for your interest"] = 1
+    page.selector_counts[GREENHOUSE_SUCCESS] = 1
     page.selector_counts[adapter.field_selectors[FormFieldType.RESUME_UPLOAD]] = 1
     page.selector_counts[adapter.field_selectors[FormFieldType.COVER_LETTER_UPLOAD]] = 1
     package = await _package()

@@ -27,12 +27,12 @@ class ClaudeProvider(BaseLLMProvider):
                 "Claude provider requires ANTHROPIC_API_KEY to be set."
             )
 
+        # No `temperature`: current Claude models (Opus 5.5, Sonnet 5.5, ...) reject
+        # sampling parameters with a 400. Thinking is always on for these models and
+        # counts against `max_tokens`, so the configured budget must leave room for it.
         payload: dict[str, object] = {
             "model": request.model or self.config.model,
             "max_tokens": request.max_tokens or self.config.max_tokens,
-            "temperature": (
-                request.temperature if request.temperature is not None else self.config.temperature
-            ),
             "messages": [{"role": "user", "content": request.prompt}],
         }
         if request.system_prompt:

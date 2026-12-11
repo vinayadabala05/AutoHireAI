@@ -18,6 +18,8 @@ from app.browser_automation.models import (
 from app.career_profile.models import CareerProfile
 
 _UPLOAD_FIELDS = frozenset({FormFieldType.RESUME_UPLOAD, FormFieldType.COVER_LETTER_UPLOAD})
+# Optional profile links: left blank (not reported as unanswered) when the profile has none.
+_OPTIONAL_FIELDS = frozenset({FormFieldType.LINKEDIN_URL, FormFieldType.PORTFOLIO_URL})
 
 
 class FormFiller:
@@ -43,6 +45,8 @@ class FormFiller:
                 continue  # field not present on this portal's form for this job posting
 
             value = values.get(field_type)
+            if value is None and field_type in _OPTIONAL_FIELDS:
+                continue
             if value is None:
                 unsupported.append(
                     UnsupportedQuestion(
@@ -83,6 +87,11 @@ class FormFiller:
         self, profile: CareerProfile, options: FormFillOptions
     ) -> dict[FormFieldType, str | None]:
         info = profile.personal_info
+        first_name, _, rest = info.full_name.strip().partition(" ")
+        last_name = rest.strip() or None
+        latest = max(
+            profile.experience, key=lambda exp: (exp.is_current, exp.start_date), default=None
+        )
         education_summary = (
             "; ".join(
                 (
@@ -106,6 +115,12 @@ class FormFiller:
 
         return {
             FormFieldType.FULL_NAME: info.full_name,
+            FormFieldType.FIRST_NAME: first_name,
+            FormFieldType.LAST_NAME: last_name,
+            FormFieldType.LINKEDIN_URL: info.linkedin_url,
+            FormFieldType.PORTFOLIO_URL: info.portfolio_url,
+            FormFieldType.CURRENT_COMPANY: latest.company_name if latest else None,
+            FormFieldType.CURRENT_TITLE: latest.title if latest else None,
             FormFieldType.EMAIL: info.email,
             FormFieldType.PHONE: info.phone,
             FormFieldType.ADDRESS: info.location,

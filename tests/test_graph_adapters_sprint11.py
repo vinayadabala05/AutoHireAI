@@ -7,6 +7,7 @@ from app.application_planning.package_builder import ApplicationPackageBuilder
 from app.application_planning.service import ApplicationPlanningService
 from app.browser_automation.models import FormFieldType, PortalType
 from app.browser_automation.portal import GreenhouseAdapter
+from app.browser_automation.portal import GreenhouseAdapter as _Greenhouse
 from app.browser_automation.service import BrowserAutomationService
 from app.graph.adapters.application_planning import ApplicationPlanningNode
 from app.graph.adapters.browser_automation import BrowserAutomationNode
@@ -20,6 +21,8 @@ from tests.cover_letter_fixtures import make_llm_service as make_cover_letter_ll
 from tests.intelligence_fixtures import SAMPLE_JOBS, sample_career_context
 from tests.job_discovery_fixtures import sample_job
 from tests.resume_fixtures import make_llm_service, sample_career_profile
+
+GREENHOUSE_SUCCESS = _Greenhouse._SUCCESS_SELECTOR
 
 
 async def test_application_planning_node_produces_package() -> None:
@@ -57,7 +60,7 @@ async def test_browser_automation_node_submits_package() -> None:
     adapter = GreenhouseAdapter()
     page = FakePage()
     page.selector_counts[adapter._APPLY_BUTTON_SELECTOR] = 1  # noqa: SLF001
-    page.selector_counts["text=Thank you for your interest"] = 1
+    page.selector_counts[GREENHOUSE_SUCCESS] = 1
     page.selector_counts[adapter.field_selectors[FormFieldType.RESUME_UPLOAD]] = 1
     page.selector_counts[adapter.field_selectors[FormFieldType.COVER_LETTER_UPLOAD]] = 1
 
@@ -87,7 +90,7 @@ async def test_two_node_dispatch_graph_runs_end_to_end() -> None:
     adapter = GreenhouseAdapter()
     page = FakePage()
     page.selector_counts[adapter._APPLY_BUTTON_SELECTOR] = 1  # noqa: SLF001
-    page.selector_counts["text=Thank you for your interest"] = 1
+    page.selector_counts[GREENHOUSE_SUCCESS] = 1
     page.selector_counts[adapter.field_selectors[FormFieldType.RESUME_UPLOAD]] = 1
     page.selector_counts[adapter.field_selectors[FormFieldType.COVER_LETTER_UPLOAD]] = 1
 

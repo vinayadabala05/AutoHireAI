@@ -98,4 +98,6 @@ class BaseJobProvider(ABC):
                 response.raise_for_status()
                 return response.json()
         except httpx.HTTPError as exc:
-            raise ProviderFetchError(f"{self.provider_name.value} fetch failed: {exc}") from exc
+            raise ProviderFetchError(
+                f"{self.provider_name.value} fetch failed ({type(exc).__name__}): {exc}"
+            ) from exc

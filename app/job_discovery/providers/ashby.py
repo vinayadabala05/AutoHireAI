@@ -92,7 +92,13 @@ class AshbyProvider(BaseJobProvider):
             source=self.source,
             source_url=url,
             posted_date=_parse_datetime(raw.get("publishedAt")),
-            metadata={"ashby_id": raw.get("id"), "department": raw.get("department")},
+            metadata={
+                "ashby_id": raw.get("id"),
+                "department": raw.get("department"),
+                "board": "ashby",
+                "apply_url": raw.get("applyUrl") or url,
+                "easy_apply": False,
+            },
         )
 
     def _remote_type(

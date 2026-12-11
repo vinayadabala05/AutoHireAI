@@ -80,7 +80,12 @@ class GreenhouseProvider(BaseJobProvider):
             source=self.source,
             source_url=url,
             posted_date=_parse_datetime(raw.get("updated_at")),
-            metadata={"greenhouse_id": raw.get("id")},
+            metadata={
+                "greenhouse_id": raw.get("id"),
+                "board": "greenhouse",
+                "apply_url": url,
+                "easy_apply": False,
+            },
         )
 
 

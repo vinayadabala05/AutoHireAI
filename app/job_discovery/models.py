@@ -35,6 +35,15 @@ class JobProviderName(StrEnum):
     LEVER = "lever"
     ASHBY = "ashby"
     WORKABLE = "workable"
+    WORKDAY = "workday"
+    SMARTRECRUITERS = "smartrecruiters"
+    # Keyword-search boards (not tied to one company):
+    LINKEDIN = "linkedin"
+    NAUKRI = "naukri"
+    FOUNDIT = "foundit"
+    UNSTOP = "unstop"
+    JSEARCH = "jsearch"
+    ADZUNA = "adzuna"
 
 
 class DiscoveredJob(BaseModel):

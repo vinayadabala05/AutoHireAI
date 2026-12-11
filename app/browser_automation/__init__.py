@@ -1,7 +1,8 @@
 """Browser Automation Engine.
 
 Receives an `ApplicationPackage` (Sprint 9) and submits it on a supported
-job portal (LinkedIn Easy Apply, Greenhouse, Lever, Ashby) via Playwright.
+job portal (Greenhouse, Lever, Ashby, LinkedIn Easy Apply, Naukri, Indeed,
+Foundit, Workday, or any company site via label matching) via Playwright.
 `BrowserAutomationService` is the single entrypoint callers should use.
 
 This supersedes the Sprint 1 `app/browser/` placeholder package (never

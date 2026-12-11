@@ -7,7 +7,10 @@ they're built — call sites elsewhere never need to change.
 
 from fastapi import APIRouter
 
-from app.api import health
+from app.api import autopilot, dashboard, health, settings_api
 
 api_router = APIRouter()
 api_router.include_router(health.router)
+api_router.include_router(autopilot.router)
+api_router.include_router(dashboard.router)
+api_router.include_router(settings_api.router)

@@ -101,7 +101,13 @@ class LeverProvider(BaseJobProvider):
             source=self.source,
             source_url=url,
             posted_date=_parse_epoch_ms(raw.get("createdAt")),
-            metadata={"lever_id": raw.get("id"), "team": categories.get("team")},
+            metadata={
+                "lever_id": raw.get("id"),
+                "team": categories.get("team"),
+                "board": "lever",
+                "apply_url": raw.get("applyUrl") or f"{url.rstrip('/')}/apply",
+                "easy_apply": False,
+            },
         )
 
     def _remote_type(

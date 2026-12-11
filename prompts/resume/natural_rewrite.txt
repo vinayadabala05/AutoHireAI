@@ -1,0 +1,26 @@
+{{> shared/persona}}
+
+Rewrite one piece of {{full_name}}'s resume for a "{{job_title}}" application.
+
+Piece type: {{kind}}
+Original text:
+{{original_text}}
+
+Facts you may use (from the candidate's own profile; nothing else is true or known):
+{{facts}}
+
+Keywords from the job posting that the candidate genuinely has. Work them in only where they fit the facts naturally; skip any that don't:
+{{keywords}}
+
+Problems found in the original wording:
+{{issues}}
+
+How to write it:
+- Plain, specific language a working engineer would use. Say what was built or changed, with what, and the result if the facts give one.
+- Vary sentence structure and length; do not start with the same verb as the other bullets would, and do not force a "did X, resulting in Y%" template.
+- Do not use these words or phrases: {{avoid_words}}.
+- No em-dashes, no buzzwords, no exaggeration, no first person in bullets.
+- Use only the facts above. Do not add any skill, tool, employer, job title, number, metric, degree or date that is not in the facts. If a keyword does not fit the facts, leave it out.
+- A bullet is one line of at most 30 words. A summary is 2 to 4 sentences.
+
+Return only the rewritten text, with no bullet symbol, quotes or preamble.

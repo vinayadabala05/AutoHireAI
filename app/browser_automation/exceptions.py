@@ -39,3 +39,11 @@ class SubmissionError(BrowserAutomationError):
 
 class UnsupportedQuestionError(BrowserAutomationError):
     """Raised when a caller demands a fully-answered form but unsupported questions remain."""
+
+
+class BoardBlockedError(BrowserAutomationError):
+    """Raised when a page shows a rate limit, captcha, or security check.
+
+    Never solved automatically: the board is backed off and the job recorded
+    as `blocked`.
+    """

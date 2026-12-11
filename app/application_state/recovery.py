@@ -77,9 +77,7 @@ class RecoveryService:
             processed = await self._monitoring_service.process_job(
                 state.job, profile, blueprint, preferences
             )
-        except (
-            Exception
-        ) as exc:  # noqa: BLE001 - any pipeline failure marks this FAILED, never crashes recovery
+        except Exception as exc:  # noqa: BLE001 - any pipeline failure marks this FAILED, never crashes recovery
             return self._mark_failed(job_id, str(exc))
 
         if processed.outcome is not ProcessingOutcome.SUBMITTED:

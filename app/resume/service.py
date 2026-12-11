@@ -27,9 +27,15 @@ _DEFAULT_EXPORT_DIR = Path("data/resumes")
 
 class ResumeGenerationService:
     def __init__(self, llm_service: LLMService, export_dir: Path | None = None) -> None:
+        self._llm = llm_service
         self._generator = ResumeGenerator(llm_service)
         self._validator = ResumeValidator()
         self._export_dir = export_dir or _DEFAULT_EXPORT_DIR
+
+    @property
+    def llm_service(self) -> LLMService:
+        """The LLM this service generates with (reused by ATS tailoring)."""
+        return self._llm
 
     def validate_inputs(
         self, blueprint: ResumeBlueprint, profile: CareerProfile

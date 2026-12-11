@@ -89,7 +89,13 @@ class WorkableProvider(BaseJobProvider):
             source=self.source,
             source_url=url,
             posted_date=_parse_date(raw.get("published_on")),
-            metadata={"shortcode": raw.get("shortcode"), "department": raw.get("department")},
+            metadata={
+                "shortcode": raw.get("shortcode"),
+                "department": raw.get("department"),
+                "board": "workable",
+                "apply_url": raw.get("application_url") or url,
+                "easy_apply": False,
+            },
         )
 
     def _location(self, location: dict[str, Any]) -> str | None:

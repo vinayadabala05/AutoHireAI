@@ -11,11 +11,13 @@ is a public entrypoint, mirroring the convention every prior sprint
 established (`CareerProfileService`, `LLMService`, `ResumeGenerationService`,
 `CoverLetterGenerationService`).
 
-**No browser automation, no LinkedIn/Indeed scraping, no Selenium/Playwright.**
-Every provider talks to a documented, public job-board JSON API over plain
-HTTP (`httpx`) — the same pattern Sprint 4's LLM providers use. See
-§7 for how LinkedIn/Indeed would be added once (and if) an authorized API
-integration exists.
+**No browser automation, no Selenium/Playwright, no login.** Every provider
+talks HTTP (`httpx`) to a JSON or HTML endpoint that serves the same public
+data a logged-out visitor sees. Company boards: Greenhouse, Lever, Ashby,
+Workable, Workday, SmartRecruiters. Keyword-search boards: LinkedIn (public
+guest search), Naukri, Foundit, Unstop, JSearch (Google for Jobs, the only
+route to Indeed and Glassdoor) and Adzuna. See §3a. The keyword-search
+providers and Workday/SmartRecruiters are **verified only by mocked tests**.
 
 ## 2. Architecture
 
@@ -102,38 +104,50 @@ decorators run. `get_provider_class(name)` looks a provider up by name;
 | **Ashby** | `GET api.ashbyhq.com/posting-api/job-board/{token}?includeCompensation=true` | `isRemote` (bool), `employmentType`, structured `compensation.summaryComponents` | remote/hybrid/onsite when not remote, experience level, skills |
 | **Workable** | `GET apply.workable.com/api/v1/widget/accounts/{account}` | `location.remote` (bool), `employment_type`, `published_on` | remote/hybrid/onsite when not flagged remote, experience level, skills |
 
-### Adding LinkedIn or Indeed later
+### Adding another board
 
-Adding a fifth provider requires exactly one new file:
+One new module in `providers/` subclassing `BaseJobProvider` (or
+`ResilientJobProvider`, below), decorated with `@register_provider`, a new
+`JobProviderName` member, and one import in `providers/__init__.py` (plus
+`SEARCH_PROVIDERS` there if it is a keyword-search board).
 
-```python
-# app/job_discovery/providers/linkedin.py
-from app.job_discovery.providers.base import BaseJobProvider, register_provider
-from app.job_discovery.models import JobProviderName
+### 3a. Search boards and newer company ATS (`providers/search_base.py`)
 
-@register_provider(JobProviderName.LINKEDIN)  # add to the JobProviderName enum in models.py
-class LinkedInProvider(BaseJobProvider):
-    @property
-    def provider_name(self) -> JobProviderName:
-        return JobProviderName.LINKEDIN
+`ResilientJobProvider` extends `BaseJobProvider` for boards that page
+through results. It adds:
 
-    @property
-    def source(self) -> JobSource:
-        return JobSource.LINKEDIN
+- per-provider `keywords` / `locations` / `limit` (falling back to the
+  `JobSearchQuery`), a page cap (`max_pages`, default 3), and a polite delay
+  between requests (`page_delay_seconds`, default 1.5 s);
+- a shared `_request` with an honest desktop-browser User-Agent, which
+  raises `BlockedError` on HTTP 401/403/429/999 or a captcha / login page;
+- **fail-soft `fetch_jobs()`**: any exception is logged and becomes `[]`,
+  so one blocked board never stops a run. Missing API keys are logged and
+  skipped the same way;
+- `job_metadata()`, which enforces the metadata contract every provider
+  (old and new) follows: `board` (one of `BOARD_NAMES`), `apply_url`,
+  `easy_apply`.
 
-    async def fetch_jobs(self, query): ...
-    # implement against LinkedIn's official Talent/Jobs API — never scrape
-    # linkedin.com directly; that is explicitly out of scope for this engine.
-```
+| Provider | Endpoint | Key | `metadata.board` |
+|---|---|---|---|
+| LinkedIn | `GET linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search` (HTML cards, regex-parsed) + `/jobs-guest/jobs/api/jobPosting/{id}` | none | `linkedin` |
+| Naukri | `GET naukri.com/jobapi/v3/search` (`appid: 109`, `systemid: Naukri`) | none | `naukri` |
+| Foundit | `GET foundit.in/middleware/jobsearch` | none | `foundit` |
+| Unstop | `GET unstop.com/api/public/opportunity/search-result?opportunity=jobs` | none | `unstop` |
+| JSearch | `GET jsearch.p.rapidapi.com/search` | `JSEARCH_API_KEY` | from `job_publisher`: `linkedin`, `indeed`, `glassdoor`, `ziprecruiter`, `company_site`, ... |
+| Adzuna | `GET api.adzuna.com/v1/api/jobs/{country}/search/{page}` | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | `adzuna` |
+| Workday | `POST {tenant}.wdN.myworkdayjobs.com/wday/cxs/{tenant}/{site}/jobs` + per-job detail GET; configured by career-site URL | none | `workday` |
+| SmartRecruiters | `GET api.smartrecruiters.com/v1/companies/{company}/postings` + per-posting detail | none | `smartrecruiters` |
 
-Then: add `LINKEDIN = "linkedin"` to `JobProviderName` (`models.py`), and
-import the new module in `providers/__init__.py`. `JobDiscoveryService`,
-`JobRankingEngine`, `JobDeduplicator`, and `JobFilter` are all unaffected —
-none of them import a concrete provider class. The same recipe applies to
-Indeed, using Indeed's Publisher/XML feed API. **Neither is implemented in
-this sprint** because neither has a straightforward public, authenticated,
-ToS-compliant JSON API available without a partner agreement — this
-package deliberately never falls back to HTML scraping to fill that gap.
+Indeed and Glassdoor are deliberately **not** scraped directly (both sit
+behind Cloudflare); they are read only through JSearch. `JobSource` has no
+Naukri/Foundit/Unstop/Adzuna members (adding one would need a Postgres
+`jobsource` enum migration), so those report `JobSource.OTHER`. The board is
+always in `metadata["board"]`.
+
+All of these were written from the known shapes of each endpoint and are
+**verified only against mocked `httpx.MockTransport` responses**
+(`tests/test_job_discovery_<board>.py`), never against the live sites.
 
 ## 4. Job model
 
@@ -260,34 +274,11 @@ for result in results:
     print(result.job.title, result.score, [e.detail for e in result.explanations])
 ```
 
-## 10. Future LinkedIn integration
+## 10. LinkedIn and Indeed
 
-LinkedIn has no public, unauthenticated job-search API — only the
-Talent Solutions Partner APIs, which require a formal partnership
-agreement and OAuth credentials. When (and if) such an agreement exists:
-
-1. Add `LINKEDIN = "linkedin"` to `JobProviderName` (already present in
-   `JobSource` from Sprint 2 — only the provider-registry enum needs it).
-2. Add `app/job_discovery/providers/linkedin.py` implementing
-   `BaseJobProvider`, authenticating via the partner API's OAuth flow
-   (credentials sourced the same way Sprint 4's `LLMSettings` sources API
-   keys — environment variables, never hardcoded).
-3. Import it in `providers/__init__.py`.
-
-No scraping of `linkedin.com`, no Selenium/Playwright, no headless browser
-— this package's contract is "documented API or nothing," and that
-contract does not change for LinkedIn.
-
-## 11. Future Indeed integration
-
-Indeed's public Job Search API was deprecated for most new integrations;
-current access requires an Indeed Apply/XML partner feed agreement. The
-integration path is identical in shape to LinkedIn's:
-`app/job_discovery/providers/indeed.py` implementing `BaseJobProvider`,
-registered under a new `JobProviderName.INDEED`, authenticated per
-Indeed's partner program terms. Until such an agreement and credentials
-exist, no Indeed provider ships in this codebase — again, never
-substituted with scraping.
+LinkedIn is read through its public guest job search (§3a), with no
+account and no browser. Indeed and Glassdoor are read through JSearch
+(§3a). Applying through LinkedIn or Indeed accounts is out of scope.
 
 ## 12. Testing strategy
 

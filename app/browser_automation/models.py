@@ -8,24 +8,42 @@ from pydantic import BaseModel, Field, SecretStr
 
 
 class PortalType(StrEnum):
-    """The four portals this sprint ships adapters for."""
+    """Every portal with a registered adapter (see `portal.py` and `flows/`)."""
 
     LINKEDIN = "linkedin"
     GREENHOUSE = "greenhouse"
     LEVER = "lever"
     ASHBY = "ashby"
+    NAUKRI = "naukri"
+    INDEED = "indeed"
+    FOUNDIT = "foundit"
+    WORKDAY = "workday"
+    GENERIC = "generic"  # any other company career site, filled by label matching
 
 
 class SubmissionStatus(StrEnum):
-    SUBMITTED = "submitted"
+    SUBMITTED = "submitted"  # only ever set after a confirmation signal was seen
     FAILED = "failed"
     PARTIAL = "partial"  # submitted, but one or more questions were left unanswered
+    FILLED = "filled"  # review mode: form filled, no confirmed submission before timeout
+    NEEDS_ANSWERS = "needs_answers"  # required questions had no trustworthy answer
+    NEEDS_RECONNECT = "needs_reconnect"  # board session missing/expired: run `connect`
+    BLOCKED = "blocked"  # rate limit / captcha / security check; board backed off
+    DEFERRED = "deferred"  # daily cap reached; retried by `retry`
+    UNCONFIRMED = "unconfirmed"  # Submit clicked but no confirmation seen: check by hand
+    ALREADY_APPLIED = "already_applied"  # the board says you applied before
 
 
 class FormFieldType(StrEnum):
     """Known, first-class form fields `FormFiller` can populate deterministically."""
 
     FULL_NAME = "full_name"
+    FIRST_NAME = "first_name"
+    LAST_NAME = "last_name"
+    LINKEDIN_URL = "linkedin_url"
+    PORTFOLIO_URL = "portfolio_url"
+    CURRENT_COMPANY = "current_company"
+    CURRENT_TITLE = "current_title"
     EMAIL = "email"
     PHONE = "phone"
     ADDRESS = "address"
@@ -36,6 +54,10 @@ class FormFieldType(StrEnum):
     VISA_SPONSORSHIP = "visa_sponsorship"
     NOTICE_PERIOD = "notice_period"
     SALARY_EXPECTATION = "salary_expectation"
+    GITHUB_URL = "github_url"
+    YEARS_OF_EXPERIENCE = "years_of_experience"
+    CURRENT_CTC = "current_ctc"
+    CONSENT = "consent"  # "I agree to the terms / privacy policy" checkboxes
     RESUME_UPLOAD = "resume_upload"
     COVER_LETTER_UPLOAD = "cover_letter_upload"
 
@@ -89,6 +111,21 @@ class FormFillOptions(BaseModel):
     visa_sponsorship_required: bool | None = None
     notice_period: str | None = None
     salary_expectation: str | None = None
+
+    authorized_to_work: bool | None = None
+    """Answer for Yes/No "Are you legally authorized to work ...?" questions."""
+    current_ctc: str | None = None
+    """Current annual CTC (India), e.g. "12 LPA" or "1200000"."""
+    expected_ctc: str | None = None
+    """Expected annual CTC (India). Falls back to `salary_expectation`."""
+    years_of_experience: str | None = None
+    """Overrides the total experience computed from the profile."""
+    github_url: str | None = None
+    accept_terms: bool | None = None
+    """Tick "I agree to the terms / privacy policy" boxes. Unset = ask you first."""
+    custom_answers: dict[str, str] = Field(default_factory=dict)
+    """Your own answers to any other screening question, keyed by the question
+    text (matching ignores case and punctuation)."""
 
 
 class UnsupportedQuestion(BaseModel):

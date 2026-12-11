@@ -139,3 +139,23 @@ async def test_generate_is_deterministic_given_the_same_script() -> None:
         profile, blueprint, resume_document, "Acme Corp", "Backend Engineer", enhance_with_llm=False
     )
     assert [s.content for s in doc_a.sections] == [s.content for s in doc_b.sections]
+
+
+async def test_template_body_is_prose_grounded_in_the_profile() -> None:
+    profile = sample_career_profile()
+    resume_document = await sample_resume_document()
+    document = await CoverLetterGenerator(make_llm_service([])).generate(
+        profile,
+        sample_blueprint(),
+        resume_document,
+        company_name="Acme Corp",
+        job_title="Backend Engineer",
+        enhance_with_llm=False,
+    )
+    body = document.section(CoverLetterSectionType.BODY)
+    assert body is not None
+    text = body.content
+    assert "Backend Engineer" in text and "Acme Corp" in text
+    assert "#" not in text and "**" not in text and "\n- " not in text
+    latest = max(profile.experience, key=lambda e: (e.is_current, e.start_date))
+    assert latest.company_name in text

@@ -32,9 +32,7 @@ async def test_check_redis_connection_true_when_ping_succeeds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fake_client = _FakeRedisClient(healthy=True)
-    monkeypatch.setattr(
-        health_module.Redis, "from_url", lambda *a, **k: fake_client
-    )  # noqa: ARG005
+    monkeypatch.setattr(health_module.Redis, "from_url", lambda *a, **k: fake_client)  # noqa: ARG005
 
     assert await health_module.check_redis_connection(settings, timeout_seconds=1.0) is True
     assert fake_client.aclose_called is True
@@ -44,9 +42,7 @@ async def test_check_redis_connection_false_when_ping_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fake_client = _FakeRedisClient(healthy=False)
-    monkeypatch.setattr(
-        health_module.Redis, "from_url", lambda *a, **k: fake_client
-    )  # noqa: ARG005
+    monkeypatch.setattr(health_module.Redis, "from_url", lambda *a, **k: fake_client)  # noqa: ARG005
 
     assert await health_module.check_redis_connection(settings, timeout_seconds=1.0) is False
 

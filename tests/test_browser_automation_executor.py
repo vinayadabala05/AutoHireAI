@@ -5,9 +5,12 @@ from pathlib import Path
 from app.browser_automation.executor import ApplicationExecutor
 from app.browser_automation.models import FormFieldType, SubmissionStatus
 from app.browser_automation.portal import GreenhouseAdapter
+from app.browser_automation.portal import GreenhouseAdapter as _Greenhouse
 from app.graph.retry import FixedDelayRetryPolicy, NoRetryPolicy
 from tests.browser_automation_fixtures import FakePage
 from tests.resume_fixtures import sample_career_profile
+
+GREENHOUSE_SUCCESS = _Greenhouse._SUCCESS_SELECTOR
 
 
 async def _package():
@@ -32,7 +35,7 @@ async def _package():
 def _make_page_ready_for_success(adapter: GreenhouseAdapter) -> FakePage:
     page = FakePage()
     page.selector_counts[adapter._APPLY_BUTTON_SELECTOR] = 1  # noqa: SLF001
-    page.selector_counts["text=Thank you for your interest"] = 1
+    page.selector_counts[GREENHOUSE_SUCCESS] = 1
     page.selector_counts[adapter.field_selectors[FormFieldType.RESUME_UPLOAD]] = 1
     page.selector_counts[adapter.field_selectors[FormFieldType.COVER_LETTER_UPLOAD]] = 1
     return page

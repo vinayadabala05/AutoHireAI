@@ -61,6 +61,108 @@ def _career_summary(
     return "\n\n".join(fragments) if fragments else "No prior background on file."
 
 
+_DAYS_PER_YEAR = 365.25
+_MAX_ACHIEVEMENTS = 2
+_MAX_SKILLS = 6
+
+
+def _sentence_fragment(text: str) -> str:
+    """Lower-case the first letter so a bullet reads mid-sentence ("Cut p95..."
+    -> "cut p95..."), but leave acronyms ("AWS ...") alone; drop a trailing period."""
+    text = text.strip().rstrip(".")
+    if len(text) > 1 and text[0].isupper() and not text[1].isupper():
+        return text[0].lower() + text[1:]
+    return text
+
+
+def _with_article(phrase: str) -> str:
+    """"job-search platform" -> "a job-search platform"; leaves "an app"/"the tool" as is."""
+    first = phrase.split(" ", 1)[0].lower()
+    if first in {"a", "an", "the", "my", "our"}:
+        return phrase
+    return ("an " if phrase[:1].lower() in "aeiou" else "a ") + phrase
+
+
+def _join_words(items: list[str]) -> str:
+    if len(items) <= 2:
+        return " and ".join(items)
+    return ", ".join(items[:-1]) + f", and {items[-1]}"
+
+
+def _years_of_experience(profile: CareerProfile) -> int:
+    today = datetime.now(UTC).date()
+    days = sum(
+        max(
+            0,
+            (
+                (today if exp.is_current or exp.end_date is None else exp.end_date) - exp.start_date
+            ).days,
+        )
+        for exp in profile.experience
+    )
+    return int(days / _DAYS_PER_YEAR)
+
+
+def _template_body(
+    profile: CareerProfile, blueprint: ResumeBlueprint, company_name: str, job_title: str
+) -> str:
+    """A complete, plain-prose letter body built only from facts in the profile.
+
+    Used when the LLM is not available or not wanted. Every sentence is
+    grounded in profile data; paragraphs without supporting data are left out
+    rather than padded.
+    """
+    info = profile.personal_info
+    years = _years_of_experience(profile)
+    background = info.headline or "software professional"
+    experience_phrase = f" with {years} years of experience" if years >= 1 else ""
+    paragraphs = [
+        f"I am writing to apply for the {job_title} position at {company_name}. "
+        f"I am a {background.strip().lower()}{experience_phrase}, and this role is a "
+        "strong match for the work I do best."
+    ]
+
+    recent = sorted(
+        profile.experience, key=lambda exp: (exp.is_current, exp.start_date), reverse=True
+    )
+    if recent:
+        exp = recent[0]
+        verb = "I work" if exp.is_current else "I worked"
+        sentence = f"{verb} as {exp.title} at {exp.company_name}"
+        achievements = [_sentence_fragment(a) for a in exp.achievements[:_MAX_ACHIEVEMENTS] if a]
+        if achievements:
+            sentence += f", where I {_join_words(achievements)}"
+        elif exp.description:
+            sentence += f", where I {_sentence_fragment(exp.description)}"
+        paragraphs.append(sentence + ".")
+
+    recommended = {p.name.strip().lower() for p in blueprint.recommended_projects}
+    projects = [p for p in profile.projects if p.name.strip().lower() in recommended] or list(
+        profile.projects
+    )
+    if projects:
+        project = projects[0]
+        sentence = f"I also built {project.name}"
+        if project.description:
+            sentence += f", {_with_article(_sentence_fragment(project.description))}"
+        paragraphs.append(sentence + ".")
+
+    skills = (
+        blueprint.recommended_skills[:_MAX_SKILLS] or [s.name for s in profile.skills][:_MAX_SKILLS]
+    )
+    if skills:
+        paragraphs.append(
+            f"The role calls for experience with {_join_words(skills)}, which I use in my "
+            "day-to-day work."
+        )
+
+    paragraphs.append(
+        f"I would welcome the opportunity to discuss how I can contribute to {company_name}. "
+        "Thank you for your time and consideration."
+    )
+    return "\n\n".join(paragraphs)
+
+
 def _greeting_content(hiring_manager: str | None) -> str:
     recipient = hiring_manager or "Hiring Manager"
     return f"Dear {recipient},"
@@ -94,10 +196,13 @@ class CoverLetterGenerator:
         hiring_manager: str | None = None,
         enhance_with_llm: bool = True,
     ) -> CoverLetterDocument:
-        career_summary = _career_summary(resume_document, blueprint, template)
-        body_content = await self._body_content(
-            profile, company_name, job_title, job_description, career_summary, enhance_with_llm
-        )
+        if enhance_with_llm:
+            career_summary = _career_summary(resume_document, blueprint, template)
+            body_content = await self._body_content(
+                profile, company_name, job_title, job_description, career_summary, True
+            )
+        else:
+            body_content = _template_body(profile, blueprint, company_name, job_title)
 
         sections = [
             CoverLetterSection(

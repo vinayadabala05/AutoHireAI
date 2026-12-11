@@ -6,9 +6,16 @@ Orchestrates `PlaywrightManager`, `SessionStore`, `Navigator`,
 (`CareerProfileService`, `LLMService`, ..., `ApplicationPlanningService`).
 """
 
+from pathlib import Path
+
 from playwright.async_api import Page
 
 from app.application_planning.models import ApplicationPackage, ApplicationPlan
+from app.browser_automation.activity import ActivityEvent, ActivityLog, ActivitySubscription
+from app.browser_automation.answers import AnswerMemory, RememberedAnswer, normalise_question
+from app.browser_automation.auto_apply import ApplyOutcome, ApplyRequest, AutoApplyEngine
+from app.browser_automation.board_sessions import BoardSessionInfo, ConnectStatus
+from app.browser_automation.boards import BoardApplySettings
 from app.browser_automation.exceptions import LoginError
 from app.browser_automation.executor import ApplicationExecutor
 from app.browser_automation.form_filler import FormFiller
@@ -22,6 +29,7 @@ from app.browser_automation.models import (
     UploadResult,
 )
 from app.browser_automation.navigator import Navigator
+from app.browser_automation.pending import PendingJob
 from app.browser_automation.playwright_manager import PlaywrightManager
 from app.browser_automation.portal import get_portal_adapter
 from app.browser_automation.session import SessionStore
@@ -43,7 +51,14 @@ class BrowserAutomationService:
         form_filler: FormFiller | None = None,
         uploader: DocumentUploader | None = None,
         executor: ApplicationExecutor | None = None,
+        *,
+        board_settings: BoardApplySettings | None = None,
+        data_dir: Path | str = Path("data/autopilot"),
+        engine: AutoApplyEngine | None = None,
     ) -> None:
+        self._board_settings = board_settings or BoardApplySettings()
+        self._data_dir = Path(data_dir)
+        self._engine = engine
         self._manager = manager or PlaywrightManager()
         self._session_store = session_store or SessionStore()
         self._navigator = navigator or Navigator()
@@ -137,3 +152,125 @@ class BrowserAutomationService:
         if job is not None:
             result.metadata["job_location"] = job.location
         return result
+
+    # ------------------------------------------------------------------
+    # Job boards, answer memory, activity (auto-apply engine)
+    # ------------------------------------------------------------------
+    @classmethod
+    def for_boards(
+        cls, board_settings: BoardApplySettings, data_dir: Path | str
+    ) -> "BrowserAutomationService":
+        """A service for the board/session/answer/activity APIs only.
+
+        All state lives on disk (plus a per-process activity bus and connect
+        status), so the web API can build one of these from the autopilot
+        config without reaching into the running dispatcher.
+        """
+        return cls(board_settings=board_settings, data_dir=data_dir)
+
+    @property
+    def engine(self) -> AutoApplyEngine:
+        if self._engine is None:
+            self._engine = AutoApplyEngine(self._board_settings, self._data_dir)
+        return self._engine
+
+    async def apply_with_flow(self, request: ApplyRequest) -> ApplyOutcome:
+        """One job through the multi-step flow engine (boards, Workday, generic)."""
+        return await self.engine.apply(request)
+
+    async def connect_board(
+        self, board: str, *, url: str | None = None, timeout_seconds: float | None = None
+    ) -> ConnectStatus:
+        """Open a visible browser, wait for you to log in, save the session (awaits)."""
+        return await self.engine.sessions.connect(
+            board,
+            url=url,
+            timeout_seconds=timeout_seconds or self._board_settings.connect_timeout_seconds,
+        )
+
+    def start_connect(
+        self, board: str, *, url: str | None = None, timeout_seconds: float | None = None
+    ) -> ConnectStatus:
+        """Start `connect_board` in the background; poll `connect_status()`."""
+        return self.engine.sessions.start_connect(
+            board,
+            url=url,
+            timeout_seconds=timeout_seconds or self._board_settings.connect_timeout_seconds,
+        )
+
+    def connect_status(self, board: str, *, url: str | None = None) -> ConnectStatus:
+        return self.engine.sessions.connect_status(board, url=url)
+
+    def disconnect_board(self, board: str, *, url: str | None = None) -> bool:
+        return self.engine.sessions.disconnect(board, url=url)
+
+    async def list_sessions(self, check_online: bool = False) -> list[BoardSessionInfo]:
+        """Every board's session; `check_online` opens each board headless to verify."""
+        return await self.engine.sessions.list_sessions(check_online=check_online)
+
+    def pending_jobs(self) -> list[PendingJob]:
+        """Jobs waiting on you: needs_answers / needs_reconnect / blocked / deferred."""
+        return self.engine.pending.all()
+
+    def pending_questions(self) -> list[PendingJob]:
+        """Only the jobs with unanswered required questions (and those questions)."""
+        return self.engine.pending.with_questions()
+
+    def submit_answers(self, job_id: str, answers: dict[str, str]) -> PendingJob | None:
+        """Store your answers (question label -> answer) in answer memory.
+
+        Answers apply to every job that asked the same question. Returns the
+        job's updated entry; once its `questions` list is empty the job is
+        ready for `AutopilotDispatcher.retry_pending()`.
+        """
+        entry = self.engine.pending.get(job_id)
+        options_by_key = {q.key: q.options for q in entry.questions} if entry else {}
+        for question, answer in answers.items():
+            if not answer.strip():
+                continue
+            self.remember_answer(question, answer, options_by_key.get(normalise_question(question)))
+        return self.engine.pending.get(job_id)
+
+    def remember_answer(self, question: str, answer: str, options: list[str] | None = None) -> None:
+        self.engine.memory.remember(question, answer, options)
+        self.engine.pending.resolve_question_everywhere(question)
+
+    def remembered_answers(self) -> dict[str, RememberedAnswer]:
+        return self.engine.memory.all()
+
+    def forget_answer(self, question: str) -> bool:
+        return self.engine.memory.forget(question)
+
+    @property
+    def answer_memory(self) -> AnswerMemory:
+        return self.engine.memory
+
+    @property
+    def activity(self) -> ActivityLog:
+        return self.engine.activity
+
+    def subscribe_activity(self, maxsize: int = 1000) -> ActivitySubscription:
+        """Async iterator of live `ActivityEvent`s; use `async with` to unsubscribe."""
+        return self.engine.activity.subscribe(maxsize)
+
+    def recent_activity(self, limit: int = 100, job_id: str | None = None) -> list[ActivityEvent]:
+        return self.engine.activity.recent(limit, job_id)
+
+    def board_usage(self) -> dict[str, dict[str, object]]:
+        """Per board: applications today, daily cap, remaining, back-off end."""
+        guard = self.engine.guard
+        usage: dict[str, dict[str, object]] = {}
+        for board in ("linkedin", "naukri", "indeed", "foundit", "glassdoor", "workday"):
+            until = guard.blocked_until(board)
+            usage[board] = {
+                "used_today": guard.used_today(board),
+                "daily_cap": self._board_settings.daily_cap(board),
+                "remaining_today": guard.remaining_today(board),
+                "blocked_until": until.isoformat() if until else None,
+                "mode": (self._board_settings.mode_for(board) or "global"),
+            }
+        return usage
+
+    async def close(self) -> None:
+        if self._engine is not None:
+            await self._engine.close()

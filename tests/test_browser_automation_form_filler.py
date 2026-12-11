@@ -22,9 +22,10 @@ async def test_fill_populates_known_text_fields_from_profile() -> None:
 
     result = await FormFiller().fill(page, adapter, sample_career_profile())
 
-    assert page.filled_values["#job_application_first_name"] == "Jordan Smith"
-    assert page.filled_values["#job_application_email"] == "jordan.smith@example.com"
-    assert FormFieldType.FULL_NAME in result.filled_fields
+    assert page.filled_values["#first_name"] == "Jordan"
+    assert page.filled_values["#last_name"] == "Smith"
+    assert page.filled_values["#email"] == "jordan.smith@example.com"
+    assert FormFieldType.FIRST_NAME in result.filled_fields
     assert FormFieldType.EMAIL in result.filled_fields
 
 
@@ -119,7 +120,7 @@ async def test_fill_wraps_unexpected_failure_as_form_fill_error(
 ) -> None:
     adapter = GreenhouseAdapter()
     page = FakePage()
-    selector = adapter.field_selectors[FormFieldType.FULL_NAME]
+    selector = adapter.field_selectors[FormFieldType.FIRST_NAME]
     page.selector_counts[selector] = 1
 
     async def _boom(self: object, script: str) -> None:

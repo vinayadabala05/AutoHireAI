@@ -1,6 +1,6 @@
 {{> shared/persona}}
 
-Write a concise, professional cover letter for {{full_name}} applying to the "{{job_title}}" role at {{company_name}}.
+Write the body of a concise, professional cover letter for {{full_name}} applying to the "{{job_title}}" role at {{company_name}}.
 
 Candidate background:
 {{career_summary}}
@@ -8,4 +8,11 @@ Candidate background:
 Job description:
 {{job_description}}
 
-Return only the cover letter body text, three to four paragraphs, no salutation placeholders left unfilled.
+Rules:
+- Three or four short paragraphs of plain prose. No Markdown, headings, or bullet lists.
+- Connect the candidate's real experience, projects, and skills to what this job asks for.
+- Use only facts from the candidate background. Never invent employers, numbers, skills, or achievements.
+- Do not include a greeting, sign-off, signature, date, or address; those are added separately.
+- No placeholders such as [Company] or [Your Name].
+
+Return only the body paragraphs.

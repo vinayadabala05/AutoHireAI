@@ -41,6 +41,21 @@ async def test_claude_generate_parses_successful_response(monkeypatch) -> None:
     assert response.metadata.provider is LLMProvider.CLAUDE
 
 
+async def test_claude_payload_omits_sampling_parameters(monkeypatch) -> None:
+    """Current Claude models reject `temperature` with a 400."""
+    provider = ClaudeProvider(_config(LLMProvider.CLAUDE, "sk-test"))
+    sent: dict[str, object] = {}
+
+    async def fake_send(url, headers, payload):
+        sent.update(payload)
+        return {"content": [{"type": "text", "text": "ok"}], "usage": {}}
+
+    monkeypatch.setattr(provider, "_send", fake_send)
+    await provider.generate(LLMRequest(prompt="hi", temperature=0.2))
+    assert "temperature" not in sent
+    assert sent["model"] == "test-model"
+
+
 async def test_claude_generate_wraps_http_errors(monkeypatch) -> None:
     provider = ClaudeProvider(_config(LLMProvider.CLAUDE, "sk-test"))
 

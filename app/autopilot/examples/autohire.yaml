@@ -1,0 +1,135 @@
+# AutoHire AI autopilot configuration.
+# Full reference: docs/autopilot.md
+
+profile_path: config/profile.yaml
+
+# dry_run : generate tailored resume + cover letter into data/autopilot/applications/, send nothing
+# review  : open a visible browser, pre-fill the form, YOU check it and click Submit
+# submit  : fill and submit automatically (only after review mode works well for you)
+mode: dry_run
+
+# Company job boards to watch. board_token is the slug in the board URL:
+#   greenhouse -> https://boards.greenhouse.io/<token>
+#   lever      -> https://jobs.lever.co/<token>
+#   ashby      -> https://jobs.ashbyhq.com/<token>
+#   workable   -> https://apply.workable.com/<token>   (discovery only, no auto-apply)
+#   smartrecruiters -> https://jobs.smartrecruiters.com/<token>
+#   workday    -> no token: give `url:` = the career-site URL from your browser
+# The tokens below are examples; open each URL to confirm it exists, and replace
+# them with the companies you actually want.
+companies:
+  - provider: greenhouse
+    board_token: stripe
+    company_name: Stripe
+  - provider: lever
+    board_token: palantir
+    company_name: Palantir
+  - provider: ashby
+    board_token: ramp
+    company_name: Ramp
+  # - provider: workday
+  #   url: https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite
+  #   company_name: NVIDIA
+  # - provider: smartrecruiters
+  #   board_token: Visa
+  #   company_name: Visa
+
+# Keyword searches across whole job boards. Every keyword is searched in every
+# location; `limit` caps jobs per search, `max_pages` caps pages per keyword/location.
+#   linkedin : public guest job search (no login). Rate-limited; keep limits small.
+#   naukri   : naukri.com search          foundit : foundit.in search
+#   unstop   : unstop.com jobs (keywords only, no location filter)
+#   jsearch  : Google for Jobs -> Indeed, Glassdoor, ZipRecruiter, LinkedIn, company
+#              sites. Needs JSEARCH_API_KEY (RapidAPI) in .env; skipped without it.
+#   adzuna   : Adzuna API. Needs ADZUNA_APP_ID + ADZUNA_APP_KEY; skipped without them.
+# A board that blocks or fails is logged and skipped; the others still run. The same
+# job found on several boards is applied to once (the copy with the company's own
+# apply link wins).
+searches:
+  - board: linkedin
+    keywords: [python developer, backend engineer]
+    locations: [Bengaluru, India]
+    limit: 25
+    max_pages: 2
+    options:
+      f_TPR: r604800        # posted in the last week
+      # f_WT: "2"           # 1 onsite, 2 remote, 3 hybrid
+  - board: naukri
+    keywords: [python developer]
+    locations: [bangalore]
+    limit: 25
+    options:
+      jobAge: 7             # days
+  - board: jsearch
+    keywords: [python developer]
+    locations: [Bengaluru]
+    limit: 30
+    options:
+      country: in
+      date_posted: week
+  # - board: foundit
+  #   keywords: [python developer]
+  #   locations: [bangalore]
+  # - board: unstop
+  #   keywords: [software engineer]
+  # - board: adzuna
+  #   keywords: [python developer]
+  #   locations: [bangalore]
+  #   options: {country: in}
+
+# Only jobs whose TITLE matches one of these roles are considered (every word of a
+# role must appear in the title, in any order). This is the main relevance filter.
+target_roles:
+  - software engineer
+  - backend engineer
+  - python developer
+  - platform engineer
+# Titles containing any of these are skipped.
+exclude_title_keywords: [intern, manager, director, head of, staff, principal, android, ios]
+
+query:
+  keywords: [python, backend]
+  limit: 200            # max postings read per board per run
+
+filters:
+  base:
+    work_arrangement: remote      # remote | hybrid | onsite, or delete for any
+    keywords: [engineer]          # job must mention at least one
+    # technologies: [python, fastapi]
+    # countries: [India, United States]
+    # salary_min: 100000
+  company_blacklist: []
+  min_skill_overlap: 1            # at least this many of the job's skills must be in your profile
+
+preferences:
+  preferred_remote_types: [remote]
+  # preferred_locations: [Bengaluru, Remote]
+  # salary_floor: 100000
+
+thresholds:
+  apply_score_threshold: 55       # 0-100; jobs scoring lower are skipped
+  max_missing_required_skills: 3
+
+# Answers to common application questions that aren't on your profile.
+form_answers:
+  work_authorization: "Authorized to work"   # match the dropdown label text on forms
+  visa_sponsorship_required: false
+  notice_period: "30 days"
+  salary_expectation: "Negotiable"
+
+max_applications_per_run: 5
+polling_interval_minutes: 60
+enhance_with_llm: true            # needs ANTHROPIC_API_KEY in .env
+
+# ATS match scoring + honest tailoring per job (docs/ats.md). Never adds a
+# skill, employer, title, metric, degree or date that isn't in your profile.
+ats:
+  enabled: true
+  target_score: 90        # ATS match score to aim for (0-100)
+  max_rounds: 3           # LLM revise-and-rescore rounds (needs an API key)
+  humanize: true          # natural-writing checks and cleanup
+  min_naturalness: 70
+# resume_file: config/my_resume.pdf   # upload your own PDF instead of the generated one
+headless: true
+review_timeout_seconds: 600
+data_dir: data/autopilot

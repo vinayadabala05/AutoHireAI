@@ -5,10 +5,10 @@ boards, deduplicates and filters them, and ranks them 0-100 against a
 `CareerProfile` (Sprint 3.5) and `ResumeBlueprint` (Sprint 3).
 `JobDiscoveryService` is the single entrypoint callers should use.
 
-No browser automation, no LinkedIn/Indeed scraping, no Selenium/Playwright
-— every provider talks to a documented, public job-board JSON API over
-plain HTTP. See `docs/job_discovery.md` for the extension path to
-LinkedIn/Indeed once (and if) an authorized API integration exists.
+Also reads Workday and SmartRecruiters company boards, and keyword searches
+on LinkedIn (public guest search), Naukri, Foundit, Unstop, JSearch (Google
+for Jobs: Indeed, Glassdoor, ...) and Adzuna. No browser automation and no
+login: plain HTTP only. See `docs/job_discovery.md`.
 """
 
 from app.job_discovery.exceptions import (

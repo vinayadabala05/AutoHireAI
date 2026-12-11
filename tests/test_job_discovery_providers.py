@@ -19,13 +19,8 @@ from app.job_discovery.providers.workable import WorkableProvider
 from app.models.enums import EmploymentType, JobSource, RemoteType
 
 
-def test_available_providers_includes_all_four_built_ins() -> None:
-    assert set(available_providers()) == {
-        JobProviderName.GREENHOUSE,
-        JobProviderName.LEVER,
-        JobProviderName.ASHBY,
-        JobProviderName.WORKABLE,
-    }
+def test_available_providers_includes_every_built_in() -> None:
+    assert set(available_providers()) == set(JobProviderName)
 
 
 def test_get_provider_class_returns_registered_class() -> None:
@@ -146,6 +141,9 @@ async def test_greenhouse_parses_jobs_and_skips_malformed_entries(
     assert job.salary_max == 170000.0
     assert "Python" in job.skills
     assert job.metadata["greenhouse_id"] == 1
+    assert job.metadata["board"] == "greenhouse"
+    assert job.metadata["apply_url"]
+    assert job.metadata["easy_apply"] is False
 
 
 async def test_greenhouse_defaults_company_name_from_board_token(
@@ -265,6 +263,9 @@ async def test_lever_parses_jobs_and_skips_malformed_entries(
     assert "Docker experience" in job.requirements
     assert job.posted_date is not None
     assert job.metadata["team"] == "Platform"
+    assert job.metadata["board"] == "lever"
+    assert job.metadata["apply_url"]
+    assert job.metadata["easy_apply"] is False
 
 
 async def test_lever_falls_back_to_text_heuristic_when_no_workplace_type(
@@ -389,6 +390,9 @@ async def test_ashby_parses_jobs_and_skips_malformed_entries(
     assert job.salary_max == 220000.0
     assert job.currency == "USD"
     assert job.metadata["department"] == "Engineering"
+    assert job.metadata["board"] == "ashby"
+    assert job.metadata["apply_url"]
+    assert job.metadata["easy_apply"] is False
 
 
 async def test_ashby_falls_back_to_text_heuristics_when_fields_absent(
@@ -501,6 +505,9 @@ async def test_workable_parses_jobs_and_skips_malformed_entries(
     assert job.employment_type is EmploymentType.FULL_TIME
     assert job.posted_date is not None
     assert job.metadata["shortcode"] == "ABC123"
+    assert job.metadata["board"] == "workable"
+    assert job.metadata["apply_url"]
+    assert job.metadata["easy_apply"] is False
 
 
 async def test_workable_company_name_override_takes_precedence(

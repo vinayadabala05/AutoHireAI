@@ -1,0 +1,55 @@
+# Your career profile: the single source of truth for scoring jobs,
+# generating resumes/cover letters, and filling application forms.
+# Same shape as app.career_profile.models.CareerProfile.
+# Replace every value below with your own; nothing here is used as-is.
+
+personal_info:
+  full_name: Your Name
+  email: you@example.com
+  phone: "+91 90000 00000"
+  location: Bengaluru, India
+  headline: Backend Engineer
+  summary: >
+    Backend engineer with 3 years of experience building Python APIs and
+    data pipelines. Enjoys turning messy processes into reliable services.
+  linkedin_url: https://www.linkedin.com/in/your-handle
+  portfolio_url: https://github.com/your-handle
+
+experience:
+  - title: Software Engineer
+    company_name: Example Corp
+    location: Bengaluru
+    start_date: 2022-07-01
+    is_current: true
+    description: Built and ran the order-processing backend.
+    achievements:
+      - Cut p95 API latency from 900ms to 180ms by redesigning the caching layer
+      - Led migration of 12 services from Flask to FastAPI
+    technologies: [Python, FastAPI, PostgreSQL, Redis, Docker, AWS]
+
+projects:
+  - name: AutoHire AI
+    description: Job-search automation platform with resume tailoring and auto-apply.
+    technologies: [Python, FastAPI, Playwright, PostgreSQL]
+    achievements:
+      - Multi-provider job discovery and ranking engine
+    github_url: https://github.com/your-handle/autohire-ai
+    priority: featured
+
+education:
+  - institution: Example University
+    degree: B.Tech
+    field_of_study: Computer Science
+    start_date: 2018-08-01
+    end_date: 2022-05-31
+
+skills:
+  - {name: Python, category: language, years_experience: 4}
+  - {name: SQL, category: language, years_experience: 3}
+  - {name: FastAPI, category: framework, years_experience: 2}
+  - {name: PostgreSQL, category: database, years_experience: 3}
+  - {name: Redis, category: database, years_experience: 2}
+  - {name: Docker, category: devops_tool, years_experience: 2}
+  - {name: AWS, category: cloud, years_experience: 2}
+
+certificates: []

@@ -89,3 +89,8 @@ poetry.lock.bak
 node_modules/
 npm-debug.log*
 yarn-error.log*
+# ============================================
+# Autopilot: personal profile, config and generated applications
+# ============================================
+config/
+data/autopilot/
