@@ -150,7 +150,7 @@ def _not_on_platform(
         )
     return (
         f"{value} is the company's own careers website, not a {NAMES[chosen]} board. "
-        f"AutoHireAI can read career sites that run on {SUPPORTED}. Open one of the company's "
+        f"Auto Apply can read career sites that run on {SUPPORTED}. Open one of the company's "
         "job pages and look at the address: if it contains greenhouse.io, lever.co, "
         "ashbyhq.com, workable.com, smartrecruiters.com or myworkdayjobs.com, paste that link "
         "and choose the matching system. Otherwise find this company's jobs through a "

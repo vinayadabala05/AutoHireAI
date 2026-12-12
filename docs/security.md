@@ -1,14 +1,14 @@
 # Security: your accounts and your data
 
-AutoHireAI runs on your computer and uses your job-board accounts. This page
+Auto Apply runs on your computer and uses your job-board accounts. This page
 explains what it stores, how it is protected, and what is left up to you.
 
 ## Your passwords
 
-AutoHireAI never asks for, sees or stores your LinkedIn, Naukri, Indeed,
+Auto Apply never asks for, sees or stores your LinkedIn, Naukri, Indeed,
 Foundit or Glassdoor password. When you press **Connect**, a normal browser
 window opens on the board's own login page and you log in there yourself
-(2FA and captcha included). AutoHireAI only waits until the page shows you as
+(2FA and captcha included). Auto Apply only waits until the page shows you as
 logged in.
 
 ## Saved logins (session cookies)

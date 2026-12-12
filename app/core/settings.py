@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     )
 
     # --- General ---
-    APP_NAME: str = "AutoHire AI"
+    APP_NAME: str = "Auto Apply"
     APP_VERSION: str = "0.1.0"
     ENVIRONMENT: Literal["local", "development", "staging", "production"] = "local"
     DEBUG: bool = False

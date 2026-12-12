@@ -2,7 +2,7 @@
 
 ## 1. Purpose
 
-The LLM platform layer (`app/llm/`) is the **only** part of AutoHire AI allowed to
+The LLM platform layer (`app/llm/`) is the **only** part of Auto Apply allowed to
 know that Claude, OpenAI, or Gemini exist. Every future AI feature — resume
 generation, cover letter generation, ATS scoring, interview prep, chat — talks
 to a single facade, `LLMService`, and never imports a provider, an HTTP client,

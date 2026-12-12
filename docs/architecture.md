@@ -1,6 +1,6 @@
 # Architecture
 
-AutoHire AI's backend follows **Clean Architecture**: dependencies point
+Auto Apply's backend follows **Clean Architecture**: dependencies point
 inward, toward domain logic, and outward-facing concerns (HTTP, the
 database, third-party APIs) are kept at the edges and swappable.
 

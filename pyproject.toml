@@ -1,8 +1,8 @@
 [tool.poetry]
-name = "autohire-ai"
+name = "auto-apply"
 version = "0.1.0"
 description = "Autonomous AI career platform — job discovery, resume intelligence, cover letters, browser automation, and multi-agent orchestration."
-authors = ["AutoHire AI"]
+authors = ["Auto Apply"]
 readme = "README.md"
 package-mode = false
 

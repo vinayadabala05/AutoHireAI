@@ -98,7 +98,7 @@ class LocalAccessGuard:
 
         # 1. this computer only
         if not is_local and not (self.allow_remote and self.token):
-            await _deny(send, 403, "AutoHireAI only accepts connections from this computer.")
+            await _deny(send, 403, "Auto Apply only accepts connections from this computer.")
             return
 
         # 2. DNS rebinding

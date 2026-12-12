@@ -1,6 +1,6 @@
 """Graph Orchestration Engine.
 
-The execution backbone for AutoHireAI: every major AI capability becomes
+The execution backbone for Auto Apply: every major AI capability becomes
 a `GraphNode`, wired into a `Graph` (a DAG), and run by `GraphExecutor` —
 sequentially or in parallel, with retries, timeouts, cancellation,
 checkpointing, and a full event trace. `GraphService` is the single

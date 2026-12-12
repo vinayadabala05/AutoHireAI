@@ -1,6 +1,6 @@
-# AutoHireAI
+# Auto Apply
 
-**Automated job search and application.** AutoHireAI collects jobs from
+**Automated job search and application.** Auto Apply collects jobs from
 LinkedIn, Naukri, Foundit, Unstop, Indeed and Glassdoor (via JSearch), Adzuna
 and company career sites (Greenhouse, Lever, Ashby, Workable, Workday,
 SmartRecruiters). It scores each posting against your profile, writes a

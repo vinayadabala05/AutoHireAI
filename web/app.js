@@ -148,8 +148,8 @@ async function viewQuestions() {
 
 /* ---------- Connections ---------- */
 async function viewBoards() {
-  main.innerHTML = `<div class="head"><div><h1>Connections</h1><p>Log in to each job board once in the browser window that opens. AutoHireAI keeps the session on this computer and never sees your password.</p></div></div>
-    <div class="note">LinkedIn, Naukri, Indeed and Foundit do not allow automated applying in their terms, and can restrict accounts that use it. AutoHireAI applies one job at a time with random pauses, a daily cap and a long back-off when a board pushes back. Review mode, where you click Submit yourself, is the safest setting.</div>
+  main.innerHTML = `<div class="head"><div><h1>Connections</h1><p>Log in to each job board once in the browser window that opens. Auto Apply keeps the session on this computer and never sees your password.</p></div></div>
+    <div class="note">LinkedIn, Naukri, Indeed and Foundit do not allow automated applying in their terms, and can restrict accounts that use it. Auto Apply applies one job at a time with random pauses, a daily cap and a long back-off when a board pushes back. Review mode, where you click Submit yourself, is the safest setting.</div>
     <div class="boards" id="bl"><div class="empty"><i class="spin"></i> Loading</div></div>`;
   let bs; try { bs = await api('/boards'); } catch (e) { return fail('Connections', e); }
   $('#bl').innerHTML = bs.map(b => `<div class="bd"><div class="row"><h3>${esc(b.label || boardName(b.board))}</h3>${b.connected ? (b.valid === false ? '<span class="pill p-warn">Session expired</span>' : '<span class="pill p-ok">Connected</span>') : '<span class="pill">Not connected</span>'}</div>

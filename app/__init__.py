@@ -1,3 +1,3 @@
-"""AutoHire AI application package."""
+"""Auto Apply application package."""
 
 __version__ = "0.1.0"

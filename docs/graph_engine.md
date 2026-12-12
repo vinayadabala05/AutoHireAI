@@ -3,7 +3,7 @@
 ## 1. Purpose
 
 The Graph Orchestration Engine (`app/graph/`) is the execution backbone for
-every AI capability AutoHireAI ships. It replaces the implicit "pipeline"
+every AI capability Auto Apply ships. It replaces the implicit "pipeline"
 shape of Sprints 3–7 (each service calling the next directly) with an
 explicit **directed acyclic graph (DAG)** of `GraphNode`s, executed by a
 home-grown async engine: dependency resolution, topological ordering,
