@@ -65,6 +65,10 @@ DEFAULT_USER_AGENT = (
 
 DEFAULT_MAX_PAGES = 3
 DEFAULT_PAGE_DELAY_SECONDS = 1.5
+# On HTTP 429 ("too many requests") wait and try again, like a person would.
+# Waits are Retry-After when the board sends it (capped), else these.
+RATE_LIMIT_WAITS_SECONDS = (10.0, 30.0)
+MAX_RETRY_AFTER_SECONDS = 60.0
 
 # Status codes boards use to say "you are blocked / rate limited"
 # (LinkedIn answers 999 to traffic it considers automated).
@@ -207,6 +211,45 @@ class ResilientJobProvider(BaseJobProvider):
         headers: dict[str, str] | None = None,
         json_body: Any = None,
     ) -> httpx.Response:
+        attempts = len(RATE_LIMIT_WAITS_SECONDS)
+        for attempt in range(attempts + 1):
+            response = await self._send(method, url, params, headers, json_body)
+            if response.status_code != 429 or attempt == attempts:
+                break
+            wait = self._rate_limit_wait(response, attempt)
+            logger.info(
+                "{} asked us to slow down (HTTP 429); waiting {:.0f}s before retrying.",
+                self.provider_name.value,
+                wait,
+            )
+            await asyncio.sleep(wait)
+        if response.status_code in _BLOCK_STATUSES:
+            raise BlockedError(
+                f"{self.provider_name.value} refused the request (HTTP {response.status_code})"
+            )
+        if response.status_code >= 400:
+            raise ProviderFetchError(
+                f"{self.provider_name.value} returned HTTP {response.status_code} for {url}"
+            )
+        return response
+
+    def _rate_limit_wait(self, response: httpx.Response, attempt: int) -> float:
+        """Seconds to wait after a 429. No waiting when delays are off (tests)."""
+        if not self.page_delay_seconds:
+            return 0.0
+        retry_after = response.headers.get("retry-after", "")
+        if retry_after.strip().isdigit():
+            return min(float(retry_after), MAX_RETRY_AFTER_SECONDS)
+        return RATE_LIMIT_WAITS_SECONDS[attempt]
+
+    async def _send(
+        self,
+        method: str,
+        url: str,
+        params: dict[str, Any] | None,
+        headers: dict[str, str] | None,
+        json_body: Any,
+    ) -> httpx.Response:
         await self._pause()
         self._requests_made += 1
         request_headers = {
@@ -227,14 +270,6 @@ class ResilientJobProvider(BaseJobProvider):
             raise ProviderFetchError(
                 f"{self.provider_name.value} request failed ({type(exc).__name__}): {exc}"
             ) from exc
-        if response.status_code in _BLOCK_STATUSES:
-            raise BlockedError(
-                f"{self.provider_name.value} refused the request (HTTP {response.status_code})"
-            )
-        if response.status_code >= 400:
-            raise ProviderFetchError(
-                f"{self.provider_name.value} returned HTTP {response.status_code} for {url}"
-            )
         return response
 
     async def _request_json(self, method: str, url: str, **kwargs: Any) -> Any:

@@ -52,6 +52,32 @@ class CatalogEntry(BaseModel):
         return DiscoveredJob.model_validate(self.job)
 
 
+MIN_DESCRIPTION_CHARS = 20  # boards that throttle send nothing at all
+NO_DESCRIPTION_REASON = (
+    "No job description yet, so fit can't be checked. It is fetched again when you "
+    "tailor or apply."
+)
+
+
+class MissingDescriptionError(ValueError):
+    """The board never sent this job's description."""
+
+
+def has_description(job: DiscoveredJob) -> bool:
+    return len((job.description or "").strip()) >= MIN_DESCRIPTION_CHARS
+
+
+def _described(entry: "CatalogEntry") -> bool:
+    return len(str((entry.job or {}).get("description") or "").strip()) >= MIN_DESCRIPTION_CHARS
+
+
+def _undescribed_override(entry: "CatalogEntry") -> dict[str, Any]:
+    """Entries saved before the description rule: never shown or picked as APPLY."""
+    if _described(entry) or entry.decision != "apply":
+        return {}
+    return {"decision": "review", "reasons": [NO_DESCRIPTION_REASON, *entry.reasons]}
+
+
 def entry_from_job(
     job: DiscoveredJob, *, score: float, decision: str, reasons: list[str]
 ) -> CatalogEntry:
@@ -199,10 +225,11 @@ class JobCatalog:
         rows = []
         for entry in entries.values():
             folder = folders.get(entry.url.strip().lower())
-            ats = self.ats_for(folder)
+            ats = self.ats_for(folder) if _described(entry) else None
             rows.append(
                 {
                     **entry.model_dump(mode="json", exclude={"job"}),
+                    **_undescribed_override(entry),
                     "status": self._status(entry, ledger, folder),
                     "ats_score": ats.get("score") if ats else None,
                 }
@@ -216,9 +243,11 @@ class JobCatalog:
             return None
         folder = self.folder_for(entry)
         ledger = self._ledger()
-        ats = self.ats_for(folder)
+        # an ATS score against an empty description is meaningless: don't show one
+        ats = self.ats_for(folder) if _described(entry) else None
         row = {
             **entry.model_dump(mode="json", exclude={"job"}),
+            **_undescribed_override(entry),
             "description": entry.job.get("description", ""),
             "status": self._status(entry, ledger, folder),
             "ats_score": ats.get("score") if ats else None,

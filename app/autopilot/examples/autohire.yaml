@@ -91,15 +91,17 @@ query:
   keywords: [python, backend]
   limit: 200            # max postings read per board per run
 
+# Extra filters. target_roles above already decides which titles count, and the
+# ATS score decides fit, so keep these loose: every filter here removes jobs.
 filters:
-  base:
-    work_arrangement: remote      # remote | hybrid | onsite, or delete for any
-    keywords: [engineer]          # job must mention at least one
-    # technologies: [python, fastapi]
+  base: {}
+    # work_arrangement: remote    # remote | hybrid | onsite. Most posts don't say,
+    #                             # so this removes most office jobs too.
+    # keywords: [python]          # job must mention at least one
     # countries: [India, United States]
     # salary_min: 100000
   company_blacklist: []
-  min_skill_overlap: 1            # at least this many of the job's skills must be in your profile
+  min_skill_overlap: 0            # >0 drops posts that don't list skills in a readable way
 
 preferences:
   preferred_remote_types: [remote]

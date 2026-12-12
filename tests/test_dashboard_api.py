@@ -39,7 +39,7 @@ PROFILE = {
     ],
     "education": [
         {
-            "institution": "Example University",
+            "institution": "Larkspur Institute of Technology",
             "degree": "B.Tech",
             "field_of_study": "Computer Science",
             "start_date": "2018-08-01",

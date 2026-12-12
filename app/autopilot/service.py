@@ -34,17 +34,30 @@ from app.application_planning.models import ApplicationDecision
 from app.application_planning.package_builder import ApplicationPackageBuilder
 from app.application_planning.planner import ApplicationPlanner
 from app.application_planning.service import ApplicationPlanningService
-from app.autopilot.catalog import JobCatalog, entry_from_job
+from app.autopilot.catalog import (
+    NO_DESCRIPTION_REASON,
+    CatalogEntry,
+    JobCatalog,
+    MissingDescriptionError,
+    entry_from_job,
+    has_description,
+)
 from app.autopilot.config import AutopilotConfig, RunMode
 from app.autopilot.crossboard import dedupe_across_boards
 from app.autopilot.dispatcher import AutopilotDispatcher
 from app.autopilot.documents import DocumentRenderer
 from app.autopilot.portals import BoardStampingProvider
+from app.autopilot.profile_check import (
+    ProfileNotReadyError,
+    require_real_profile,
+    sample_data_problems,
+)
 from app.autopilot.profile_file import load_profile
 from app.autopilot.targeting import build_title_rule
 from app.career_profile.models import CareerProfile
 from app.cover_letter.service import CoverLetterGenerationService
 from app.job_discovery import providers as _providers  # noqa: F401  (registers providers)
+from app.job_discovery.models import DiscoveredJob
 from app.job_discovery.providers.base import BaseJobProvider, get_provider_class
 from app.job_discovery.providers.search_base import ResilientJobProvider
 from app.job_monitoring.deduplication import DuplicateDetector
@@ -259,19 +272,7 @@ class AutopilotService:
         on the dashboard until you press Apply (or a scheduled run takes them).
         """
         batch = await self._scan()
-        entries = []
-        for job in batch.matched_jobs:
-            evaluated = self._planning.evaluate_job(
-                job, self.profile, preferences=self.config.preferences
-            )
-            entries.append(
-                entry_from_job(
-                    job,
-                    score=evaluated.evaluation.match_score,
-                    decision=getattr(evaluated.decision, "value", str(evaluated.decision)),
-                    reasons=evaluated.reasons,
-                )
-            )
+        entries = [self._catalog_entry(job) for job in batch.matched_jobs]
         found, added = self.catalog.upsert(entries)
         return {
             "discovered": batch.jobs_discovered,
@@ -280,6 +281,43 @@ class AutopilotService:
             "found": found,
             "new": added,
         }
+
+    def _catalog_entry(self, job: DiscoveredJob) -> CatalogEntry:
+        """Score a job for the catalog. Without a description its fit can't be
+        judged, so it is never marked APPLY until the description is fetched."""
+        evaluated = self._planning.evaluate_job(
+            job, self.profile, preferences=self.config.preferences
+        )
+        decision = getattr(evaluated.decision, "value", str(evaluated.decision))
+        reasons = list(evaluated.reasons)
+        if not has_description(job):
+            decision = "review"
+            reasons.insert(0, NO_DESCRIPTION_REASON)
+        return entry_from_job(
+            job, score=evaluated.evaluation.match_score, decision=decision, reasons=reasons
+        )
+
+    async def _ensure_description(self, job_id: str) -> DiscoveredJob:
+        """The catalog job, with its description fetched again if it was missing."""
+        entry = self.catalog.get(job_id)
+        if entry is None:
+            raise KeyError(job_id)
+        job = entry.discovered_job()
+        if has_description(job):
+            return job
+        fetched = None
+        if entry.board == "linkedin":
+            from app.job_discovery.providers.linkedin import refetch_description
+
+            fetched = await refetch_description(job)
+        if fetched is None or not has_description(fetched):
+            self.catalog.upsert([self._catalog_entry(job)])  # never left marked APPLY
+            raise MissingDescriptionError(
+                f"{entry.board.title()} didn't send the description for this job, so the "
+                "resume can't be matched to it. Try again in a few minutes."
+            )
+        self.catalog.upsert([self._catalog_entry(fetched)])
+        return fetched
 
     def queue_applications(self, job_ids: list[str], *, force: bool = False) -> int:
         """Queue catalog jobs for applying, one at a time in the background."""
@@ -323,9 +361,15 @@ class AutopilotService:
         entry = self.catalog.get(job_id)
         if entry is None:
             return
-        job = entry.discovered_job()
         activity = self.browser.activity
         board = entry.board
+        try:
+            require_real_profile(self.profile)
+            job = await self._ensure_description(job_id)
+        except (MissingDescriptionError, ProfileNotReadyError) as exc:
+            self.catalog.set_status(job_id, "deferred", str(exc))
+            await activity.emit(job_id, "deferred", str(exc), board=board)
+            return
         self.catalog.set_status(job_id, "applying")
         await activity.emit(
             job_id,
@@ -357,10 +401,8 @@ class AutopilotService:
     async def tailor_catalog_job(self, job_id: str) -> dict[str, Any]:
         """Generate (or regenerate) the tailored resume, cover letter and ATS report
         for one catalog job without applying."""
-        entry = self.catalog.get(job_id)
-        if entry is None:
-            raise KeyError(job_id)
-        job = entry.discovered_job()
+        require_real_profile(self.profile)
+        job = await self._ensure_description(job_id)
         blueprint = self._dispatcher._blueprints.build(job, self.profile)
         package = await self._planning.build_application_package(
             job, self.profile, blueprint, job_id=job_id
@@ -400,14 +442,10 @@ class AutopilotService:
             evaluated = self._planning.evaluate_job(
                 job, self.profile, preferences=self.config.preferences
             )
-            catalog_entries.append(
-                entry_from_job(
-                    job,
-                    score=evaluated.evaluation.match_score,
-                    decision=getattr(evaluated.decision, "value", str(evaluated.decision)),
-                    reasons=evaluated.reasons,
-                )
-            )
+            catalog_entries.append(self._catalog_entry(job))
+            if not has_description(job):
+                # can't judge fit yet; left unprocessed so the next run tries again
+                continue
             if evaluated.decision is ApplicationDecision.APPLY:
                 to_apply.append(evaluated)
             else:
@@ -428,6 +466,14 @@ class AutopilotService:
         to_apply.sort(key=lambda e: e.evaluation.match_score, reverse=True)
         selected = to_apply[: self.config.max_applications_per_run]
         report.jobs_deferred_by_cap = len(to_apply) - len(selected)
+        if selected and (problems := sample_data_problems(self.profile)):
+            logger.warning(
+                "Not applying to {} job(s): the profile still has sample data. {}",
+                len(selected),
+                " ".join(problems),
+            )
+            report.jobs_deferred_by_cap += len(selected)
+            selected = []
 
         for evaluated in selected:
             job = evaluated.job

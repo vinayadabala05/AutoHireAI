@@ -23,6 +23,7 @@ Options (`BoardSearch.options`): `fetch_details` (default true),
 `geoId`.
 """
 
+import asyncio
 import html
 import re
 from typing import Any
@@ -141,7 +142,12 @@ class LinkedInProvider(ResilientJobProvider):
         selected = list(cards.values())[:limit]
         if self.options.get("fetch_details", True):
             max_details = int(self.options.get("max_details", limit))
+            # Descriptions are one request each; LinkedIn throttles quick bursts,
+            # so space them out more than search pages (2x the page delay).
+            extra = float(self.options.get("detail_delay_seconds", self.page_delay_seconds * 2))
             for card in selected[:max_details]:
+                if extra > self.page_delay_seconds:
+                    await asyncio.sleep(extra - self.page_delay_seconds)
                 card.update(await self._detail(card["job_id"]))
         return [job for job in (self._to_job(card) for card in selected) if job is not None]
 
@@ -191,6 +197,28 @@ class LinkedInProvider(ResilientJobProvider):
                 criteria=criteria or None,
             ),
         )
+
+
+async def refetch_description(
+    job: DiscoveredJob, provider: "LinkedInProvider | None" = None
+) -> DiscoveredJob | None:
+    """Fetch the description of a LinkedIn job that was saved without one
+    (LinkedIn throttled the detail request). None if it still isn't available."""
+    job_id = (job.metadata or {}).get("linkedin_id")
+    if not job_id:
+        return None
+    detail = await (provider or LinkedInProvider())._detail(str(job_id))
+    description = detail.get("description") or ""
+    if not description.strip():
+        return None
+    return job.model_copy(
+        update={
+            "description": description,
+            "skills": extract_skills(job.title, description),
+            "remote_type": job.remote_type
+            or guess_remote_type(job.title, job.location or "", description),
+        }
+    )
 
 
 def parse_search_cards(page: str) -> list[dict[str, Any]]:

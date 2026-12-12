@@ -17,6 +17,8 @@ from pydantic import BaseModel, Field
 
 from app.api.autopilot import get_service
 from app.api.settings_api import _raw_config, _write_yaml, config_path
+from app.autopilot.catalog import MissingDescriptionError
+from app.autopilot.profile_check import ProfileNotReadyError
 from app.autopilot.service import AutopilotService
 from app.browser_automation.answers import normalise_question
 
@@ -114,6 +116,8 @@ async def tailor_job(job_id: str) -> dict[str, Any]:
         return await _svc().tailor_catalog_job(job_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Job not found in the catalog.") from exc
+    except (MissingDescriptionError, ProfileNotReadyError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.post("/jobs/apply")

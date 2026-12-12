@@ -33,6 +33,7 @@ _EDITABLE_SETTINGS = {
     "polling_interval_minutes",
 }
 _MAX_RESUME_BYTES = 10 * 1024 * 1024
+_WORK_TYPES = {"any", "remote", "hybrid", "onsite"}
 
 
 def config_path() -> Path:
@@ -106,10 +107,17 @@ async def get_profile() -> dict[str, Any]:
     path = _profile_path()
     data = _read_yaml(path)
     raw = _raw_config()
+    from app.autopilot.profile_check import sample_data_problems
+
+    try:
+        problems = sample_data_problems(profile_from_dict(data))
+    except Exception:  # an unfinished profile is shown, not rejected, here
+        problems = []
     return {
         **data,
         "yaml": path.read_text(encoding="utf-8"),
         "resume_file": raw.get("resume_file"),
+        "sample_problems": problems,
     }
 
 
@@ -205,6 +213,7 @@ async def get_settings() -> dict[str, Any]:
     return {
         **{k: dumped.get(k) for k in _EDITABLE_SETTINGS},
         "ats": dumped.get("ats"),
+        "work_type": (dumped.get("filters") or {}).get("base", {}).get("work_arrangement") or "any",
         "scheduled": scheduled,
     }
 
@@ -217,6 +226,15 @@ async def put_settings(body: dict[str, Any]) -> dict[str, bool]:
             raw[key] = body[key]
     if isinstance(body.get("ats"), dict):
         raw["ats"] = {**(raw.get("ats") or {}), **body["ats"]}
+    if "work_type" in body:
+        work_type = body["work_type"] or "any"
+        if work_type not in _WORK_TYPES:
+            raise HTTPException(status_code=422, detail=f"Unknown work type '{work_type}'.")
+        filters = raw.setdefault("filters", {}) or {}
+        raw["filters"] = filters
+        base = filters.setdefault("base", {}) or {}
+        filters["base"] = base
+        base["work_arrangement"] = None if work_type == "any" else work_type
     try:
         config = AutopilotConfig.model_validate(raw)
     except ValidationError as exc:
